@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 허브 · 무대</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  html, body { height: 100%; }
+  body { overflow: hidden; }
+  #stage { height: 100vh; padding: 4.5vh 5vw 4vh; display: flex; flex-direction: column; gap: 2.4vh; font-size: 1.5vw; }
+  .bar-top { display: flex; justify-content: space-between; align-items: baseline; color: var(--sub); font-size: 1.15vw; }
+  .content { flex: 1; min-height: 0; display: flex; gap: 4vw; }
+  .slide { flex: 1; border: 0; width: 100%; height: 100%; }
+  .join { width: 30vw; display: flex; flex-direction: column; justify-content: center; gap: 2vh; }
+  .join svg { width: 15vw; height: 15vw; }
+  .code { font-size: 7.5vw; font-weight: 800; letter-spacing: 0.08em; line-height: 1; }
+  .act { flex: 1; display: flex; flex-direction: column; gap: 2.6vh; }
+  .kicker { color: var(--accent); font-weight: 700; font-size: 1.25vw; }
+  .q { margin: 0; font-size: 3vw; font-weight: 700; line-height: 1.3; }
+  .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4vh 1.4vw; }
+  .rows.one { grid-template-columns: 1fr; }
+  .opt-row { position: relative; min-height: 7vh; border-radius: 1vw; background: var(--surface); overflow: hidden; }
+  .opt-row .fill { position: absolute; inset: 0 auto 0 0; background: #c9d5ef; }
+  .opt-row.win .fill { background: var(--accent-mid); }
+  .opt-row .txt { position: relative; height: 100%; min-height: 7vh; display: flex; justify-content: space-between; align-items: center; gap: 1vw; padding: 0 1.6vw; font-size: 1.8vw; }
+  .opt-row.win .txt { font-weight: 800; }
+  .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 0.8vh 1.2vw; overflow: hidden; }
+  .pick { display: grid; grid-template-columns: 6vw 7vw 1fr; gap: 1vw; align-items: baseline; padding: 1vh 1.2vw; border-radius: 0.8vw; background: var(--surface); font-size: 1.2vw; }
+  .pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick b:nth-child(2) { color: var(--accent); }
+  .texts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1vh 1vw; overflow: auto; }
+  .texts div { padding: 1.4vh 1.2vw; border-radius: 0.8vw; background: var(--surface); font-size: 1.4vw; }
+  .count { align-self: flex-end; color: var(--sub); font-size: 1.6vw; }
+  .count b { color: var(--ink); font-size: 2.2vw; }
+  .note { color: var(--sub); font-size: 1.6vw; margin: 0; }
+  .end { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2vh; }
+  .end h1 { margin: 0; font-size: 4.5vw; }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="/vendor/qrcode.js"></script>
+<script type="module" src="/stage.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>수업 허브</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  #app { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
+  .where { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 18px; height: 4px; border-radius: 2px; background: var(--line); }
+  .dots i.done { background: #8fa6d9; }
+  .dots i.now { background: var(--accent); }
+  .help { min-height: 40px; padding: 0 14px; border: 1px solid var(--field); border-radius: 20px; background: #fff; font-size: 14px; color: #3b4048; }
+  .help[aria-pressed='true'] { border-color: #f0b8b4; background: var(--bad-soft); color: var(--bad); }
+  .body { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .center { justify-content: center; text-align: center; }
+  .q { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.4; }
+  .big { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.35; }
+  .muted { margin: 0; font-size: 15px; color: var(--sub); line-height: 1.6; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .map { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .map li { min-height: 40px; padding: 10px 12px; border-radius: 10px; font-size: 15px; }
+  .map li.now { background: var(--accent-soft); font-weight: 700; }
+  .map li.done { color: #8a9099; }
+  .rec { display: flex; flex-direction: column; gap: 2px; padding: 6px 14px; border-radius: var(--r); background: var(--surface); }
+  .rec h2 { margin: 8px 0 4px; font-size: 15px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; min-height: 40px; align-items: center; font-size: 14px; }
+  .row span:first-child { color: var(--sub); flex-shrink: 0; }
+  .row span:last-child { font-weight: 700; text-align: right; }
+  .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<script type="module" src="/student.js"></script>
+</body>
+</html>
