@@ -8,11 +8,12 @@ import { LANG, isLang } from '../public/langs.js';
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const room = () => env.CLASSROOM.get(env.CLASSROOM.idFromName('main'));
     if (url.pathname === '/ws') {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-      const id = env.CLASSROOM.idFromName('main');
-      return env.CLASSROOM.get(id).fetch(request);
+      return room().fetch(request);
     }
+    if (url.pathname === '/api/photo' || url.pathname.startsWith('/img/')) return room().fetch(request);
     return env.ASSETS.fetch(request);
   },
 };
@@ -28,12 +29,15 @@ export class ClassRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.ctx.blockConcurrencyWhile(async () => {
-      const [roster, live, meta, sessions] = await Promise.all([
+      const [roster, live, meta, sessions, photoList] = await Promise.all([
         ctx.storage.get('roster'),
         ctx.storage.get('live'),
         ctx.storage.get('meta'),
         ctx.storage.list({ prefix: 'session:' }),
+        ctx.storage.list({ prefix: 'photo:' }),
       ]);
+      const photos = {};
+      for (const [, p] of photoList) photos[p.id] = p;
       const archive = {};
       for (const [, s] of sessions) archive[s.id] = s;
       this.captions = new Captions();
@@ -42,6 +46,7 @@ export class ClassRoom extends DurableObject {
         live: live || null,
         meta: meta || {},
         archive,
+        photos,
         lessons: LESSONS,
         classSize: Number(env.CLASS_SIZE || 25),
         teamCount: Number(env.TEAM_COUNT || 10),
@@ -58,7 +63,10 @@ export class ClassRoom extends DurableObject {
     return translate(this.env.AI, this.env.TRANSLATE_MODEL || '@cf/google/gemma-4-26b-a4b-it', line.text, line.lang, targets);
   }
 
-  async fetch() {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/photo') return this.upload(request);
+    if (url.pathname.startsWith('/img/')) return this.image(url.pathname);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
@@ -141,6 +149,16 @@ export class ClassRoom extends DurableObject {
         if (this.captions.fill(line.id, tr)) this.sendCaptions();
         return;
       }
+      case 'mine':
+        if (att.role !== 'student') return;
+        return send({ t: 'mine', items: core.myPhotos(att.sid), since: core.since() });
+      case 'delphoto':
+        if (att.role !== 'student') return;
+        if (!core.removePhoto(att.sid, m.id)) return;
+        await this.persist();
+        send({ t: 'mine', items: core.myPhotos(att.sid), since: core.since() });
+        this.broadcast();
+        return;
       case 'records':
         if (att.role !== 'student') return;
         return send({ t: 'records', items: core.records(att.sid) });
@@ -158,6 +176,7 @@ export class ClassRoom extends DurableObject {
           core.end();
           this.captions.stop();
         }
+        else if (op === 'spot') core.spotlight(m.id);
         else if (op === 'ackHelp') core.setHelp(m.sid, false);
         else if (op === 'caption') {
           if (m.speaker === 'teacher') this.captions.start('teacher', '소장님', isLang(m.lang) ? m.lang : 'ko');
@@ -185,6 +204,78 @@ export class ClassRoom extends DurableObject {
     await this.persist();
     this.broadcast();
     this.sendCaptions();
+  }
+
+  // ---------- 좋아보이는 이유: 사진 올리기와 보여 주기 ----------
+  // 사진은 학생 폰에서 줄여서(큰 것 1280px, 작은 것 400px, JPEG) 보낸다. Durable Object 저장소에 그대로 둔다.
+  async upload(request) {
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+    if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+    if (Number(request.headers.get('content-length') || 0) > 2_500_000) return json({ error: '사진이 너무 커요.' }, 413);
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      return json({ error: '올리기 형식이 맞지 않아요.' }, 400);
+    }
+    const core = this.core;
+    const sid = core.auth(String(form.get('token') || ''));
+    if (!sid) return json({ error: '먼저 수업에 들어와 주세요.' }, 401);
+    const ok = core.checkPhoto(sid, form.get('what'), form.get('why'));
+    if (ok.error) return json(ok, 400);
+    const full = form.get('full');
+    const thumb = form.get('thumb');
+    const bytes = async (f, max) => {
+      if (!f || typeof f.arrayBuffer !== 'function' || f.size > max) return null;
+      const b = new Uint8Array(await f.arrayBuffer());
+      return b[0] === 0xff && b[1] === 0xd8 ? b : null; // JPEG만
+    };
+    const fb = await bytes(full, 1_800_000);
+    const tb = await bytes(thumb, 400_000);
+    if (!fb || !tb) return json({ error: '사진을 읽지 못했어요. 다른 사진으로 해 볼까요?' }, 400);
+    const id = crypto.randomUUID();
+    await this.ctx.storage.put({ [`img:${id}:f`]: fb, [`img:${id}:t`]: tb });
+    const p = core.addPhoto(sid, { id, what: ok.what, why: ok.why, w: Number(form.get('w')), h: Number(form.get('h')) });
+    await this.persist();
+    this.broadcast();
+    this.sendMine(sid);
+    // 유학생이 쓴 글은 무대용으로 한국어 번역을 붙여 둔다
+    if (p.lang !== 'ko') {
+      this.ctx.waitUntil(
+        (async () => {
+          const what = p.what ? (await this.translateText(p.what, p.lang)) : '';
+          const why = await this.translateText(p.why, p.lang);
+          if (why) {
+            core.setPhotoKo(id, { what, why });
+            await this.persist();
+            this.broadcast();
+          }
+        })(),
+      );
+    }
+    return json({ ok: true, id });
+  }
+
+  async translateText(text, from) {
+    const line = { text, lang: from };
+    const tr = await this.translateLine(line, ['ko']).catch(() => ({}));
+    return tr.ko || '';
+  }
+
+  async image(path) {
+    const m = path.match(/^\/img\/([0-9a-f-]{36})\/(f|t)$/);
+    if (!m || !this.core.photos[m[1]]) return new Response('not found', { status: 404 });
+    const b = await this.ctx.storage.get(`img:${m[1]}:${m[2]}`);
+    if (!b) return new Response('not found', { status: 404 });
+    return new Response(b, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' } });
+  }
+
+  sendMine(sid) {
+    const msg = JSON.stringify({ t: 'mine', items: this.core.myPhotos(sid), since: this.core.since() });
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment() || {};
+      if (a.role === 'student' && a.sid === sid) try { w.send(msg); } catch { /* 무시 */ }
+    }
   }
 
   // 지금 접속한 사람들이 보는 언어 + 무대(한국어)
@@ -238,6 +329,11 @@ export class ClassRoom extends DurableObject {
         if (core.live) puts.live = core.live;
         else dels.push('live');
       } else if (k.startsWith('session:')) puts[k] = core.archive[k.slice(8)];
+      else if (k.startsWith('photo:')) {
+        const id = k.slice(6);
+        if (core.photos[id]) puts[k] = core.photos[id];
+        else dels.push(k, `img:${id}:f`, `img:${id}:t`);
+      }
     }
     core.dirty.clear();
     if (Object.keys(puts).length) await this.ctx.storage.put(puts);

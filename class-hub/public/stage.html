@@ -36,6 +36,16 @@
   .note { color: var(--sub); font-size: 1.6vw; margin: 0; }
   .end { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2vh; }
   .end h1 { margin: 0; font-size: 4.5vw; }
+  .wall { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 1.4vh 1vw; overflow: hidden; }
+  .wall figure { margin: 0; display: flex; flex-direction: column; gap: 0.6vh; }
+  .wall img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.8vw; background: var(--surface); }
+  .wall figcaption { font-size: 1.05vw; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wall figcaption b { color: var(--ink); }
+  .spot { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.4fr 1fr; gap: 3vw; align-items: center; }
+  .spot img { width: 100%; height: 100%; max-height: 78vh; object-fit: contain; border-radius: 1vw; }
+  .spot-txt { display: flex; flex-direction: column; gap: 2vh; }
+  .spot .what { margin: 0; font-size: 2vw; font-weight: 700; }
+  .spot .why { margin: 0; font-size: 2.6vw; font-weight: 600; line-height: 1.45; }
   #subs { position: fixed; left: 5vw; right: 5vw; bottom: 3vh; padding: 1.6vh 2vw 2vh; border-radius: 1.2vw; background: rgba(17, 20, 24, 0.9); color: #fff; display: flex; flex-direction: column; gap: 0.6vh; z-index: 5; }
   #subs .who { font-size: 1.1vw; color: #b8c6ea; }
   #subs p { margin: 0; font-size: 2.3vw; font-weight: 600; line-height: 1.4; }

@@ -27,7 +27,7 @@ const cmd = (op, extra = {}) => hub.send({ t: 'cmd', op, ...extra });
 
 function mainLabel() {
   const last = v.i === v.steps.length - 1;
-  if (v.kind === 'slide') return last ? '수업 끝내기' : '다음';
+  if (v.kind === 'slide' || v.kind === 'gallery') return last ? '수업 끝내기' : '다음';
   if (v.phase === 'ready') return '활동 열기';
   if (v.phase === 'open') return '마감하기';
   if (v.phase === 'closed' && v.kind !== 'reflect') return '결과 공개';
@@ -81,6 +81,14 @@ function captionPanel() {
     ${people ? '' : '<span>접속한 학생이 아직 없어요</span>'}</section>`;
 }
 
+// 좋아보이는 이유: 누르면 무대에 크게, 다시 누르면 내림
+function galleryPicker(g) {
+  if (!g.items.length) return '<section class="card"><small>좋아보이는 이유</small><span>지난 수업 이후 올라온 사진이 없어요</span></section>';
+  return `<section class="card"><small>좋아보이는 이유 · ${g.items.length}장 · 누르면 무대에 크게</small><div class="thumbs">
+    ${g.items.map((p) => `<button data-spot="${esc(p.id)}" aria-pressed="${g.spot === p.id}"><img src="/img/${esc(p.id)}/t" alt=""><span>${esc(p.name)}</span></button>`).join('')}
+  </div></section>`;
+}
+
 function render() {
   if (!v.live) {
     root.innerHTML = `
@@ -91,11 +99,11 @@ function render() {
     root.querySelectorAll('.lesson').forEach((b) => (b.onclick = () => cmd('start', { lessonId: b.dataset.id })));
     return;
   }
-  const isAct = v.kind !== 'slide';
+  const isAct = v.kind !== 'slide' && v.kind !== 'gallery';
   const showCount = isAct && v.phase !== 'ready';
   root.innerHTML = `
     <div class="top"><span>${esc(v.week)}주차 · ${esc(v.title)}</span><span>${v.i + 1} / ${v.steps.length} · 코드 ${esc(v.code)}</span></div>
-    <div class="card"><small>지금</small><strong>${esc(v.stepTitle)}</strong><span>${isAct ? PHASE[v.phase] : `슬라이드 · 접속 ${v.online}명`}</span></div>
+    <div class="card"><small>지금</small><strong>${esc(v.stepTitle)}</strong><span>${isAct ? PHASE[v.phase] : `${v.kind === 'gallery' ? '갤러리' : '슬라이드'} · 접속 ${v.online}명`}</span></div>
     ${showCount ? `<div class="count"><b>${v.count}</b><span>/ ${v.classSize}명 응답${v.missing.length ? ` · 접속 중 미응답 ${v.missing.length}명` : ''}</span></div>
       ${v.missing.length ? `<details id="missing" ${open.missing ? 'open' : ''}><summary>아직 안 낸 사람 보기</summary>${v.missing.map(esc).join(', ')}</details>` : ''}` : ''}
     ${v.pending.map((p) => `<div class="alert req"><span>${esc(p.name)} · 새 기기로 들어오려 해요</span><div><button class="mini" data-ok="${esc(p.reqId)}">같은 사람</button><button class="mini dim" data-no="${esc(p.reqId)}">거절</button></div></div>`).join('')}
@@ -105,6 +113,7 @@ function render() {
     </div></details>
     <div class="spacer"></div>
     ${v.teams ? `<div style="text-align:center;font-size:17px;font-weight:700">발표 순서 · ${esc(v.teams)}</div>` : ''}
+    ${v.gallery ? galleryPicker(v.gallery) : ''}
     ${captionPanel()}
     <div class="row2"><button class="sec" id="prev">이전</button><button class="sec" id="teams" style="flex:2">발표 팀 뽑기</button><button class="sec" id="cap" aria-pressed="${!!(open.cap || v.caption)}">자막</button></div>
     <button class="go" id="go">${mainLabel()}</button>
@@ -118,6 +127,7 @@ function render() {
     open.cap = !open.cap;
     render();
   };
+  root.querySelectorAll('[data-spot]').forEach((b) => (b.onclick = () => cmd('spot', { id: b.dataset.spot })));
   root.querySelectorAll('[data-speaker]').forEach((b) => (b.onclick = () => { open.cap = false; cmd('caption', { speaker: b.dataset.speaker }); }));
   const off = root.querySelector('#capoff');
   if (off) off.onclick = () => cmd('caption', { speaker: null });

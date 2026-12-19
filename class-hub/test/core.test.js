@@ -34,6 +34,8 @@ test('슬라이드는 바로 넘어가고, 활동은 열기 → 마감 → 공�
   c.start('w07');
   assert.equal(c.step().kind, 'slide');
   c.next();
+  assert.equal(c.step().kind, 'gallery');
+  c.next();
   assert.equal(c.step().id, 'q1');
   assert.equal(c.live.phase, 'ready');
   c.next(); assert.equal(c.live.phase, 'open');
@@ -160,4 +162,54 @@ test('저장할 곳을 표시한다', () => {
   assert.ok(c.dirty.has('roster'));
   c.end();
   assert.ok([...c.dirty].some((k) => k.startsWith('session:')));
+});
+
+test('좋아보이는 이유: 올리기, 이번 주 갤러리, 크게 보기, 지우기', () => {
+  let t = 1000;
+  const c = new Core({ lessons: [w07], random: () => 0.5, now: () => t });
+  c.start('w07');
+  const a = c.join(c.live.code, '민', 'vi');
+  const b = c.join(c.live.code, '지우');
+  c.end(); // 지난 수업 끝 = 1000
+  t = 2000;
+  assert.equal(c.checkPhoto('nobody', '', 'x').error, '먼저 수업에 들어와 주세요.');
+  assert.match(c.checkPhoto(a.sid, '간판', '  ').error, /왜 좋았는지/);
+  const ok = c.checkPhoto(a.sid, ' 카페 간판 ', '글자와 여백의 비율이 좋다');
+  assert.deepEqual(ok, { ok: true, what: '카페 간판', why: '글자와 여백의 비율이 좋다' });
+  c.addPhoto(a.sid, { id: 'p1', what: ok.what, why: ok.why, w: 1280, h: 960 });
+  assert.equal(c.photos.p1.lang, 'vi');
+  assert.ok(c.dirty.has('photo:p1'));
+  c.setPhotoKo('p1', { what: '카페 간판(ko)', why: '비율(ko)' });
+  for (let k = 2; k <= 5; k++) c.addPhoto(a.sid, { id: 'p' + k, what: '', why: 'w' });
+  assert.match(c.checkPhoto(a.sid, '', 'more').error, /5장까지/);
+  assert.ok(c.checkPhoto(b.sid, '', 'mine').ok);
+  // 다음 수업의 갤러리 단계
+  t = 3000;
+  c.start('w07');
+  c.next();
+  assert.equal(c.step().kind, 'gallery');
+  let st = c.stageView(2);
+  assert.equal(st.gallery.items.length, 5);
+  assert.deepEqual(st.gallery.items[0], { id: 'p1', name: '민', what: '카페 간판(ko)', w: 1280, h: 960 });
+  assert.equal(st.gallery.spot, null);
+  c.spotlight('p1');
+  st = c.stageView(2);
+  assert.equal(st.gallery.spot.why, '비율(ko)');
+  assert.deepEqual(st.gallery.spot.orig, { what: '카페 간판', why: '글자와 여백의 비율이 좋다' });
+  assert.equal(c.studentView(b.sid).gallery.spot.id, 'p1');
+  assert.equal(c.studentView(b.sid).mode, 'watch');
+  assert.equal(c.remoteView([]).gallery.spot, 'p1');
+  c.spotlight('p1'); // 다시 누르면 내림
+  assert.equal(c.live.spot, null);
+  c.spotlight('p2');
+  // 남의 사진은 못 지운다, 내 것은 지우면 크게 보기도 내려간다
+  assert.equal(c.removePhoto(b.sid, 'p2'), false);
+  assert.equal(c.removePhoto(a.sid, 'p2'), true);
+  assert.equal(c.live.spot, null);
+  assert.ok(c.dirty.has('photo:p2'));
+  assert.equal(c.myPhotos(a.sid).length, 4);
+  assert.equal(c.myPhotos(a.sid)[0].thisWeek, true);
+  // 갤러리는 답하는 단계가 아니라 다음으로 바로 넘어간다
+  c.next();
+  assert.equal(c.step().id, 'q1');
 });

@@ -5,12 +5,13 @@ import { speechSupported, createSpeaker } from '/speech.js';
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
 let token = localStorage.getItem('hub.token') || '';
-let screen = 'loading'; // loading | join | pending | live | idle
+let screen = 'loading'; // loading | join | pending | live | idle | upload
 let view = null;
 let lastKey = '';
 let lastMode = '';
 let editing = false;
 let records = null;
+let mine = null; // 내 취향 사전(좋아보이는 이유)
 const drafts = {}; // stepId -> { choice, reason, text, fields }
 let cap = null; // 발표 자막(켜져 있을 때만)
 let capMe = false; // 내가 발표자인지
@@ -33,6 +34,11 @@ function onMessage(m) {
   }
   if (m.t === 'toast') return toast(m.text);
   if (m.t === 'caption') return onCaption(m);
+  if (m.t === 'mine') {
+    mine = m.items;
+    if (screen === 'idle') renderIdle();
+    return;
+  }
   if (m.t === 'records') {
     records = m.items;
     if (screen === 'idle') renderIdle();
@@ -40,12 +46,14 @@ function onMessage(m) {
   }
   if (m.t === 'state') {
     view = m.view;
+    if (screen === 'upload') return; // 올리는 중에는 화면을 바꾸지 않는다
     const key = JSON.stringify(view);
     if (key === lastKey) return;
     lastKey = key;
     if (!view.live) {
       screen = 'idle';
       hub.send({ t: 'records' });
+      hub.send({ t: 'mine' });
       return renderIdle();
     }
     screen = 'live';
@@ -181,6 +189,11 @@ function renderLive() {
     paintCaption();
     return;
   }
+  if (!cap && mode === 'watch' && v.gallery) {
+    app.innerHTML = header() + galleryBody(v.gallery.spot);
+    wire(null);
+    return;
+  }
   if (cap && mode === 'watch') {
     app.innerHTML = header() + `<div class="body enter"><p class="muted">${esc(cap.speaker)} 발표 · ${esc(cap.speakerLabel)}</p><div class="capbox big" id="cap" data-n="6"></div></div>`;
     wire(null);
@@ -262,6 +275,8 @@ function result(s, r) {
 function wire(s) {
   const help = app.querySelector('#help');
   if (help) help.onclick = () => hub.send({ t: 'help', on: !view.help });
+  const add = app.querySelector('#add');
+  if (add) add.onclick = () => renderUpload();
   const ml = app.querySelector('#mylang');
   if (ml) ml.onchange = () => hub.send({ t: 'lang', lang: ml.value });
   const mic = app.querySelector('#mic');
@@ -304,10 +319,158 @@ function renderIdle() {
   const list = (records || [])
     .map((r) => `<section class="rec"><h2>${esc(r.week)}주차 · ${esc(r.title)}</h2>${r.items.map((it) => `<div class="row"><span>${esc(it.title || label[it.kind])}</span><span>${esc(it.text)}</span></div>`).join('')}</section>`)
     .join('');
+  const week = (mine || []).filter((p) => p.thisWeek).length;
+  const dict = (mine || [])
+    .map((p) => `<figure class="ph"><img src="/img/${esc(p.id)}/t" alt="${esc(p.what || '사진')}" loading="lazy"><figcaption>${p.what ? `<b>${esc(p.what)}</b>` : ''}<span>${esc(p.why)}</span><button class="link" data-del="${esc(p.id)}">지우기</button></figcaption></figure>`)
+    .join('');
   app.innerHTML = `
     <div class="top"><div class="where"><span>${esc(view ? view.name : '')}</span></div></div>
     <div class="body enter">
       <p class="big">${latest ? '오늘 기록됐어요' : '수업이 열리면 여기에 할 일이 나타나요'}</p>
-      ${records && records.length ? list : '<p class="muted">아직 쌓인 기록이 없어요.</p>'}
+      <section class="why">
+        <div class="row"><b>좋아보이는 이유 · Why it looks good</b><span>이번 주 ${week}장</span></div>
+        <p class="muted">일주일 동안 보고 좋았던 것 1~3개. 간판, 의자, 계단, 책 표지, 앱 화면, 누군가의 옷… 무엇이든 괜찮아요.</p>
+        <button class="main" id="add">사진 올리기 · Add a photo</button>
+      </section>
+      ${dict ? `<h2 class="h2">내 취향 사전 · My taste book <span>${mine.length}</span></h2><div class="phs">${dict}</div><button class="ghost" id="copy">AI에게 줄 파일로 복사 · Copy for AI</button>` : ''}
+      ${records && records.length ? `<h2 class="h2">수업 기록</h2>${list}` : ''}
     </div>`;
+  app.querySelector('#add').onclick = () => renderUpload();
+  app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+    if (b.dataset.armed) return hub.send({ t: 'delphoto', id: b.dataset.del });
+    b.dataset.armed = '1';
+    b.textContent = '한 번 더 누르면 지워요';
+  }));
+  const copy = app.querySelector('#copy');
+  if (copy) copy.onclick = async () => {
+    const md = `# ${view ? view.name : ''}의 취향 사전\n\n내가 보고 좋다고 느낀 것과 그 이유입니다. 디자인 제안을 할 때 이 기준을 참고해 주세요.\n\n` +
+      mine.map((p) => `- ${p.what ? `**${p.what}**: ` : ''}${p.why}`).join('\n') + '\n';
+    try {
+      await navigator.clipboard.writeText(md);
+      toast('복사했어요 · Copied');
+    } catch {
+      toast('복사하지 못했어요');
+    }
+  };
+}
+
+// ---------- 좋아보이는 이유: 올리기 ----------
+const CLUES = [
+  ['비례', '크기와 비율은 어땠나요? 무엇과 무엇의 비율이 좋았나요?'],
+  ['색', '어떤 색들이 함께 있었나요? 몇 가지 색이었나요?'],
+  ['재료', '무엇으로 만들어졌나요? 만져 보면 어떤 느낌일까요?'],
+  ['빛', '빛이 어디서 와서 어디에 닿았나요?'],
+  ['여백', '비어 있는 곳은 어디였나요? 그 빈 곳이 무슨 일을 했나요?'],
+  ['리듬', '반복되는 것이 있었나요? 간격은 어땠나요?'],
+  ['대비', '서로 다른 것이 나란히 있었나요? 무엇과 무엇이?'],
+  ['쓰임', '쓰는 사람에게 어떤 점이 편했을까요?'],
+];
+
+function renderUpload() {
+  const back = screen;
+  screen = 'upload';
+  let picked = null; // { full: Blob, thumb: Blob, w, h }
+  app.innerHTML = `
+    <form class="body enter" id="up">
+      <p class="big">좋아보이는 이유</p>
+      <label class="pick" id="pickbox"><input type="file" id="file" accept="image/*" hidden><span>사진 고르기 · Choose a photo</span></label>
+      <label for="what">무엇인가요 · What is it <span class="muted">(선택)</span></label>
+      <input id="what" class="field" maxlength="60" placeholder="예: 동네 빵집 간판">
+      <label for="why">왜 좋았나요 · Why did you like it</label>
+      <textarea id="why" class="field" rows="4" maxlength="400" placeholder="한두 줄이면 충분해요 · One or two lines" required></textarea>
+      <div class="clues">${CLUES.map(([k]) => `<button type="button" class="clue" data-k="${k}">${k}</button>`).join('')}</div>
+      <p class="muted" id="clue">막히면 위 단서를 눌러 보세요.</p>
+      <div class="spacer"></div>
+      <button class="main" id="send" disabled>올리기 · Upload</button>
+      <button type="button" class="ghost" id="cancel">취소</button>
+    </form>`;
+  const f = app.querySelector('#up');
+  const send = f.querySelector('#send');
+  const why = f.querySelector('#why');
+  const ready = () => (send.disabled = !(picked && why.value.trim()));
+  why.oninput = ready;
+  f.querySelectorAll('.clue').forEach((b) => (b.onclick = () => {
+    const c = CLUES.find(([k]) => k === b.dataset.k);
+    f.querySelector('#clue').textContent = `${c[0]} · ${c[1]}`;
+  }));
+  const leave = () => {
+    screen = back === 'upload' ? 'idle' : back;
+    lastKey = '';
+    if (view && view.live) { screen = 'live'; renderLive(); } else { screen = 'idle'; renderIdle(); }
+  };
+  f.querySelector('#cancel').onclick = leave;
+  f.querySelector('#file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const box = f.querySelector('#pickbox');
+    box.querySelector('span').textContent = '사진 준비 중…';
+    try {
+      picked = await shrink(file);
+      box.style.backgroundImage = `url(${URL.createObjectURL(picked.thumb)})`;
+      box.classList.add('has');
+      box.querySelector('span').textContent = '다른 사진 · Change';
+    } catch {
+      picked = null;
+      box.querySelector('span').textContent = '이 사진은 읽지 못했어요. 다른 사진을 골라 주세요.';
+    }
+    ready();
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!picked) return;
+    send.disabled = true;
+    send.textContent = '올리는 중…';
+    const body = new FormData();
+    body.append('token', token);
+    body.append('what', f.querySelector('#what').value);
+    body.append('why', why.value);
+    body.append('w', picked.w);
+    body.append('h', picked.h);
+    body.append('full', picked.full, 'full.jpg');
+    body.append('thumb', picked.thumb, 'thumb.jpg');
+    try {
+      const r = await fetch('/api/photo', { method: 'POST', body });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || '올리지 못했어요');
+      toast('올렸어요 · Uploaded');
+      leave();
+    } catch (err) {
+      toast(err.message);
+      send.disabled = false;
+      send.textContent = '올리기 · Upload';
+    }
+  };
+}
+
+// 폰 사진을 줄여서 JPEG 두 장(큰 것, 작은 것)으로 만든다
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const make = (max, q) => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return new Promise((ok, no) => c.toBlob((b) => (b ? ok({ b, w: c.width, h: c.height }) : no(new Error('toBlob'))), 'image/jpeg', q));
+    };
+    const full = await make(1280, 0.8);
+    const thumb = await make(400, 0.75);
+    return { full: full.b, thumb: thumb.b, w: full.w, h: full.h };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function galleryBody(spot) {
+  if (!spot) {
+    return `<div class="body center enter"><p class="big">좋아보이는 이유</p><p class="muted">친구들이 모은 것을 화면에서 보세요.<br>Look at the screen.</p>
+      <button class="ghost" id="add" style="align-self:center">나도 올리기 · Add mine</button></div>`;
+  }
+  return `<div class="body enter"><img class="spot" src="/img/${esc(spot.id)}/f" alt="${esc(spot.what || '사진')}">
+    <p class="muted">${esc(spot.name)}${spot.what ? ` · ${esc(spot.what)}` : ''}</p>
+    <p class="q">${esc(spot.why)}</p>${spot.orig ? `<p class="muted">${esc(spot.orig.why)}</p>` : ''}</div>`;
 }

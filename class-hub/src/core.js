@@ -1,7 +1,13 @@
 // 수업 허브의 상태 로직. Cloudflare 없이도 돌아가는 순수 JS라서 node --test로 시험한다.
 // 상태는 네 덩어리로 저장한다: roster(학생), live(진행 중 수업), meta, session:<id>(끝난 수업).
 
-export const KINDS = ['slide', 'ask', 'vote', 'pick', 'reflect'];
+export const KINDS = ['slide', 'gallery', 'ask', 'vote', 'pick', 'reflect'];
+// 학생이 답하지 않고 보기만 하는 단계
+export const passive = (kind) => kind === 'slide' || kind === 'gallery';
+const MAX_WHAT = 60;
+const MAX_WHY = 400;
+const MAX_PHOTOS_WEEK = 5; // 지난 수업 이후 한 사람이 올릴 수 있는 수(권장은 1~3)
+const MAX_PHOTOS_ALL = 300;
 const MAX_NAME = 20;
 const MAX_TEXT = 500;
 const MAX_ROSTER = 80;
@@ -13,11 +19,12 @@ const rid = () => crypto.randomUUID();
 const clip = (s, n) => String(s ?? '').trim().slice(0, n);
 
 export class Core {
-  constructor({ roster = {}, live = null, meta = {}, archive = {}, lessons = [], classSize = 25, teamCount = 10, random = Math.random, now = () => Date.now() } = {}) {
+  constructor({ roster = {}, live = null, meta = {}, archive = {}, photos = {}, lessons = [], classSize = 25, teamCount = 10, random = Math.random, now = () => Date.now() } = {}) {
     this.roster = roster;      // { sid: { name, tokens: [], lang } }
     this.live = live;          // 진행 중 수업 또는 null
     this.meta = meta;          // { lastEndedId }
     this.archive = archive;    // { id: 끝난 수업 }
+    this.photos = photos;      // { id: 좋아보이는 이유 한 장(사진 자체는 따로 저장) }
     this.lessons = lessons;
     this.classSize = classSize;
     this.teamCount = teamCount;
@@ -116,13 +123,14 @@ export class Core {
     this.live.i = n;
     this.live.phase = 'ready';
     this.live.teams = null;
+    this.live.spot = null;
     this.dirty.add('live');
   }
   next() {
     if (!this.live) return;
     const s = this.step();
     const ph = this.live.phase;
-    const advance = s.kind === 'slide' || ph === 'revealed' || (ph === 'closed' && s.kind === 'reflect');
+    const advance = passive(s.kind) || ph === 'revealed' || (ph === 'closed' && s.kind === 'reflect');
     if (advance) {
       if (this.live.i >= this.live.steps.length - 1) return this.end();
       return this.goto(this.live.i + 1);
@@ -153,6 +161,68 @@ export class Core {
     this.dirty.add(`session:${s.id}`).add('live').add('meta');
   }
 
+  // 갤러리에서 한 장 크게 보기(같은 장을 다시 누르면 내림)
+  spotlight(id) {
+    if (!this.live || this.step().kind !== 'gallery') return;
+    this.live.spot = id && this.photos[id] && this.live.spot !== id ? id : null;
+    this.dirty.add('live');
+  }
+
+  // ---------- 좋아보이는 이유 (학생, 수업 밖에서도) ----------
+  // 지난 수업이 끝난 뒤부터가 "이번 주"
+  since() {
+    const last = this.meta.lastEndedId && this.archive[this.meta.lastEndedId];
+    return last ? last.endedAt || last.startedAt : 0;
+  }
+  checkPhoto(sid, whatIn, whyIn) {
+    if (!this.roster[sid]) return { error: '먼저 수업에 들어와 주세요.' };
+    const why = clip(whyIn, MAX_WHY);
+    if (!why) return { error: '왜 좋았는지 한 줄 적어 주세요.' };
+    const mine = Object.values(this.photos).filter((p) => p.sid === sid);
+    if (mine.length >= MAX_PHOTOS_ALL) return { error: '더 올릴 자리가 없어요. 소장님께 알려 주세요.' };
+    if (mine.filter((p) => p.at > this.since()).length >= MAX_PHOTOS_WEEK) return { error: `이번 주에는 ${MAX_PHOTOS_WEEK}장까지 올릴 수 있어요.` };
+    return { ok: true, what: clip(whatIn, MAX_WHAT), why };
+  }
+  addPhoto(sid, { id, what, why, w, h }) {
+    const p = { id, sid, what, why, lang: this.langOf(sid), ko: null, w: w | 0, h: h | 0, at: this.now() };
+    this.photos[id] = p;
+    this.dirty.add(`photo:${id}`);
+    return p;
+  }
+  setPhotoKo(id, ko) {
+    if (!this.photos[id]) return;
+    this.photos[id].ko = ko;
+    this.dirty.add(`photo:${id}`);
+  }
+  removePhoto(sid, id) {
+    const p = this.photos[id];
+    if (!p || p.sid !== sid) return false;
+    delete this.photos[id];
+    if (this.live && this.live.spot === id) { this.live.spot = null; this.dirty.add('live'); }
+    this.dirty.add(`photo:${id}`);
+    return true;
+  }
+  recentPhotos() {
+    const t = this.since();
+    return Object.values(this.photos).filter((p) => p.at > t).sort((a, b) => a.at - b.at);
+  }
+  // 화면에 보낼 한 장. full이면 이유까지(무대·폰의 크게 보기)
+  photoCard(id, full) {
+    const p = id && this.photos[id];
+    if (!p) return null;
+    const card = { id: p.id, name: this.roster[p.sid]?.name || '?', what: (p.ko && p.ko.what) || p.what, w: p.w, h: p.h };
+    if (full) Object.assign(card, { why: (p.ko && p.ko.why) || p.why, orig: p.ko ? { what: p.what, why: p.why } : null });
+    return card;
+  }
+  // 내 취향 사전: 내가 올린 전부, 최근 것부터
+  myPhotos(sid) {
+    const t = this.since();
+    return Object.values(this.photos)
+      .filter((p) => p.sid === sid)
+      .sort((a, b) => b.at - a.at)
+      .map((p) => ({ id: p.id, what: p.what, why: p.why, at: p.at, thisWeek: p.at > t }));
+  }
+
   // ---------- 응답 (학생) ----------
   answer(sid, stepId, value) {
     if (!this.live || !this.roster[sid]) return { error: 'no-session' };
@@ -177,7 +247,7 @@ export class Core {
     return Object.keys((this.live && this.live.responses[stepId]) || {}).length;
   }
   activities(steps) {
-    return steps.map((s, i) => ({ s, i })).filter((x) => x.s.kind !== 'slide');
+    return steps.map((s, i) => ({ s, i })).filter((x) => !passive(x.s.kind));
   }
 
   studentView(sid) {
@@ -187,9 +257,9 @@ export class Core {
     const L = this.live;
     const s = this.step();
     const acts = this.activities(L.steps);
-    const mine = s.kind === 'slide' ? undefined : (L.responses[s.id] || {})[sid];
+    const mine = passive(s.kind) ? undefined : (L.responses[s.id] || {})[sid];
     let mode = 'watch';
-    if (s.kind !== 'slide') {
+    if (!passive(s.kind)) {
       if (L.phase === 'open') mode = mine === undefined ? 'answer' : 'sent';
       else if (L.phase === 'closed') mode = 'closed';
       else if (L.phase === 'revealed') mode = 'result';
@@ -203,7 +273,8 @@ export class Core {
       help: L.help.includes(sid),
       map: acts.map((a) => ({ title: a.s.title, state: a.i < L.i ? 'done' : a.i === L.i ? 'now' : 'next' })),
     };
-    if (s.kind !== 'slide') {
+    if (s.kind === 'gallery') view.gallery = { spot: this.photoCard(L.spot, true) };
+    if (!passive(s.kind)) {
       view.step = publicStep(s);
       view.mine = mine;
       if (mode === 'result') view.result = this.studentResult(s, mine);
@@ -235,6 +306,10 @@ export class Core {
       v.first = L.i === 0;
       return v;
     }
+    if (s.kind === 'gallery') {
+      v.gallery = { title: s.title, items: this.recentPhotos().map((p) => this.photoCard(p.id, false)), spot: this.photoCard(L.spot, true) };
+      return v;
+    }
     v.step = publicStep(s);
     v.count = this.count(s.id);
     if (L.phase === 'revealed') {
@@ -259,7 +334,7 @@ export class Core {
     if (!this.live) return { ...base, live: false };
     const L = this.live;
     const s = this.step();
-    const answered = s.kind === 'slide' ? {} : L.responses[s.id] || {};
+    const answered = passive(s.kind) ? {} : L.responses[s.id] || {};
     const present = new Set(onlineSids);
     return {
       ...base,
@@ -272,14 +347,15 @@ export class Core {
       kind: s.kind,
       stepTitle: s.title,
       phase: L.phase,
-      count: s.kind === 'slide' ? 0 : this.count(s.id),
+      count: passive(s.kind) ? 0 : this.count(s.id),
       classSize: this.classSize,
       online: present.size,
-      missing: s.kind === 'slide' ? [] : Object.keys(this.roster).filter((sid) => present.has(sid) && !(sid in answered)).map((sid) => this.roster[sid].name),
+      missing: passive(s.kind) ? [] : Object.keys(this.roster).filter((sid) => present.has(sid) && !(sid in answered)).map((sid) => this.roster[sid].name),
       help: L.help.map((sid) => ({ sid, name: this.roster[sid]?.name || '?' })),
       pending: L.pending.map((p) => ({ reqId: p.reqId, name: p.name })),
       teams: L.teams,
       liveSummary: this.summary(L),
+      gallery: s.kind === 'gallery' ? { spot: L.spot || null, items: this.recentPhotos().map((p) => this.photoCard(p.id, false)) } : null,
     };
   }
 
@@ -321,7 +397,7 @@ export class Core {
         live: S === this.live,
         latest: S.id === this.meta.lastEndedId,
         items: S.steps
-          .filter((s) => s.kind !== 'slide' && S.responses[s.id] && sid in S.responses[s.id])
+          .filter((s) => !passive(s.kind) && S.responses[s.id] && sid in S.responses[s.id])
           .map((s) => ({ kind: s.kind, title: s.title, text: describe(s, S.responses[s.id][sid]) })),
       }))
       .filter((r) => r.items.length);

@@ -36,14 +36,14 @@ const NAMES = ['민준', '서연', '도윤', '하은', '시우', '지아', '하�
 function bot(name, code, lang = 'ko') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws');
-    const me = { name, ws, view: null, answered: new Set(), cap: null };
+    const me = { name, ws, view: null, answered: new Set(), cap: null, token: '' };
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role: 'student', token: '' }));
     ws.onerror = reject;
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.t === 'need_join') ws.send(JSON.stringify({ t: 'join', code, name, lang }));
       if (m.t === 'caption') me.cap = m.c;
-      if (m.t === 'joined') resolve(me);
+      if (m.t === 'joined') { me.token = m.token; resolve(me); }
       if (m.t === 'join_error') reject(new Error(m.text));
       if (m.t === 'state') {
         me.view = m.view;
@@ -172,6 +172,67 @@ try {
   step('5 quiz');
   // 5) 오늘의 지도 → 복습 퀴즈 1 (학생 폰이 직접 답)
   await shot(phone, '05-phone-watch');
+
+  step('5a gallery');
+  // 5a) 좋아보이는 이유: 봇 8명이 사진을 올리고, 학생 폰은 화면에서 직접 올린다
+  const jpegs = await phone.evaluate(() => {
+    const out = [];
+    const colors = ['#c8a27a', '#2b59c3', '#d9d4c7', '#3c5a44', '#b5523b', '#e9c46a', '#6d6875', '#264653', '#e5989b'];
+    for (const [k, col] of colors.entries()) {
+      const c = document.createElement('canvas');
+      c.width = 800; c.height = 600;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 800, 600);
+      g.fillStyle = col; g.fillRect(80 + k * 10, 120, 640 - k * 20, 300);
+      g.fillStyle = '#111418'; g.fillRect(80, 450, 640, 18);
+      out.push(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
+    }
+    return out;
+  });
+  const imgs = jpegs.map((b) => Buffer.from(b, 'base64'));
+  const WHY = ['Light comes from the side and makes the wall soft', '파란 간판 하나만 강조색이라 눈에 잘 들어온다', '계단 난간의 간격이 일정해서 리듬이 있다', '나무와 흰 벽의 비율이 편안하다', '소파 높이가 낮아서 방이 넓어 보인다', '책 표지의 여백이 많아서 제목이 돋보인다', '조명이 천장에 숨어 있어 눈부시지 않다', '타일 줄눈 색을 벽과 맞춰서 깔끔하다'];
+  await Promise.all(bots.slice(0, 8).map(async (b, k) => {
+    const body = new FormData();
+    body.append('token', b.token);
+    body.append('what', ['Hotel lobby', '빵집 간판', '지하철 계단', '카페 벽', '친구 집 거실', '책 표지', '도서관 조명', '욕실 타일'][k]);
+    body.append('why', WHY[k]);
+    body.append('w', '800'); body.append('h', '600');
+    body.append('full', new Blob([imgs[k]], { type: 'image/jpeg' }), 'f.jpg');
+    body.append('thumb', new Blob([imgs[k]], { type: 'image/jpeg' }), 't.jpg');
+    const r = await fetch(BASE + '/api/photo', { method: 'POST', body });
+    assert.equal(r.status, 200, `봇 사진 올리기 ${k}: ${await r.text()}`);
+  }));
+  // 토큰 없이는 못 올린다
+  const noTok = new FormData();
+  noTok.append('why', 'x');
+  assert.equal((await fetch(BASE + '/api/photo', { method: 'POST', body: noTok })).status, 401);
+  await go(); // 갤러리 단계
+  await phone.waitForSelector('#add');
+  await phone.click('#add');
+  await phone.setInputFiles('#file', { name: 'chair.jpg', mimeType: 'image/jpeg', buffer: imgs[8] });
+  await phone.waitForSelector('.pick.has');
+  await phone.fill('#what', '할머니 댁 의자');
+  await phone.click('.clue[data-k="재료"]');
+  await phone.fill('#why', '오래 쓴 나무 팔걸이가 손때로 반짝여서 따뜻해 보인다');
+  await shot(phone, '05b-phone-upload');
+  await phone.click('#send');
+  await phone.waitForSelector('#add'); // 갤러리 화면으로 돌아옴
+  await stage.waitForFunction(() => document.querySelectorAll('.wall figure').length === 9);
+  await sleep(600);
+  await shot(stage, '05c-stage-wall');
+  await remote.waitForSelector('[data-spot]');
+  await shot(remote, '05d-remote-gallery');
+  // 영어로 쓴 사진(첫 번째, 영어 학생 봇)을 크게: 무대에는 한국어 번역
+  await remote.click(`[data-spot]:nth-child(1)`);
+  await stage.waitForSelector('.spot img');
+  await stage.waitForFunction(() => /\[ko\]/.test(document.querySelector('.spot .why')?.textContent || ''));
+  await phone.waitForSelector('img.spot');
+  await sleep(500);
+  await shot(stage, '05e-stage-spot');
+  await shot(phone, '05f-phone-spot');
+  const imgOk = await stage.evaluate(() => document.querySelector('.spot img').naturalWidth);
+  assert.ok(imgOk > 0, '무대 큰 사진이 실제로 보임');
+
   await go(); // q1 ready
   await go(); // q1 open
   await phone.waitForSelector('.opt');
@@ -266,6 +327,8 @@ try {
   await shot(remote, '15-remote-summary');
   await shot(stage, '16-stage-end');
   await phone.waitForSelector('.rec');
+  await phone.waitForSelector('.ph img');
+  await sleep(400);
   await shot(phone, '17-phone-records');
   const sum = await remote.textContent('.sum');
   // 같은 사람이 기기만 바꿔 들어온 경우(서연)는 한 명으로 센다

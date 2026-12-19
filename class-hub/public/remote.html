@@ -40,6 +40,11 @@
   .sum { display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: #d5d8dd; }
   .sum ul { margin: 0; padding-left: 18px; }
   .card .steps button { background: #33363c; }
+  .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 6px; max-height: 300px; overflow-y: auto; }
+  .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; color: #d5d8dd; display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+  .thumbs button[aria-pressed='true'] { border-color: #f2f3f5; }
+  .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #33363c; }
+  .thumbs span { padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
   .sec[aria-pressed='true'] { background: #f2f3f5; color: #111418; font-weight: 700; }
   .endbtn { align-self: center; min-height: 40px; padding: 0 14px; border: 0; background: transparent; color: #a3a8b1; font-size: 14px; text-decoration: underline; }
