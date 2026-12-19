@@ -76,3 +76,12 @@ export function keyForm(root, onDone) {
     if (k) { setKey(k); onDone(k); }
   };
 }
+
+// 슬라이드 한 장을 그리는 글꼴·크기(--u = 화면 너비의 1%). 무대와 주차 페이지가 같이 쓴다
+export const SLIDE_CSS = `
+  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+  html,body{margin:0;height:100%}
+  body{font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif;color:#111418;word-break:keep-all;font-size:calc(var(--u)*1.9);line-height:1.55}
+  .kicker{color:#2b59c3;font-weight:700;font-size:calc(var(--u)*1.25);margin:0 0 1vh}
+  h1{font-size:calc(var(--u)*3.6);line-height:1.2;margin:0 0 3vh}
+  ul,ol{margin:0;padding-left:1.4em}li{margin:0.6vh 0}p{margin:2vh 0 0}b{font-weight:800}`;

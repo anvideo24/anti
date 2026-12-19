@@ -92,7 +92,7 @@ function galleryPicker(g) {
 function render() {
   if (!v.live) {
     root.innerHTML = `
-      <div class="top"><span>수업 허브 리모컨</span><span>등록 학생 ${v.rosterSize}명</span></div>
+      <div class="top"><a class="rhome" href="/t">← 홈</a><span>등록 학생 ${v.rosterSize}명</span></div>
       <p style="margin:8px 0 0;font-size:24px;font-weight:700">어떤 수업을 열까요?</p>
       ${v.lessons.map((l) => `<button class="lesson" data-id="${esc(l.id)}"><b>${esc(l.week)}주차 · ${esc(l.title)}</b><span>누르면 수업 코드가 생기고 무대에 입장 화면이 뜹니다</span></button>`).join('')}
       ${summary(v.summary, '지난 수업 요약')}`;
@@ -102,7 +102,7 @@ function render() {
   const isAct = v.kind !== 'slide' && v.kind !== 'gallery';
   const showCount = isAct && v.phase !== 'ready';
   root.innerHTML = `
-    <div class="top"><span>${esc(v.week)}주차 · ${esc(v.title)}</span><span>${v.i + 1} / ${v.steps.length} · 코드 ${esc(v.code)}</span></div>
+    <div class="top"><span><a class="rhome" href="/t">← 홈</a> · ${esc(v.week)}주차 · ${esc(v.title)}</span><span>${v.i + 1} / ${v.steps.length} · 코드 ${esc(v.code)}</span></div>
     <div class="card"><small>지금</small><strong>${esc(v.stepTitle)}</strong><span>${isAct ? PHASE[v.phase] : `${v.kind === 'gallery' ? '갤러리' : '슬라이드'} · 접속 ${v.online}명`}</span></div>
     ${showCount ? `<div class="count"><b>${v.count}</b><span>/ ${v.classSize}명 응답${v.missing.length ? ` · 접속 중 미응답 ${v.missing.length}명` : ''}</span></div>
       ${v.missing.length ? `<details id="missing" ${open.missing ? 'open' : ''}><summary>아직 안 낸 사람 보기</summary>${v.missing.map(esc).join(', ')}</details>` : ''}` : ''}

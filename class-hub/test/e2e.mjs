@@ -342,6 +342,58 @@ try {
   const rec = await phone.textContent('#app');
   assert.match(rec, /오늘 기록됐어요/);
 
+  step('8 course pages');
+  // 8) 소장님 홈 → 과정 지도 → 주차 페이지(기록, 고치기, AI 초안), 학생이 보는 주차 페이지
+  const home = await remote.context().newPage();
+  home.on('pageerror', (e) => errors.push(`/t: ${e.message}`));
+  await home.setViewportSize({ width: 820, height: 1100 });
+  await home.goto(BASE + '/t');
+  await home.waitForSelector('#people li .del');
+  await shot(home, '18-teacher-home');
+  assert.match(await home.textContent('.hero'), /다음 수업/);
+  const before = await home.locator('#people li').count();
+  await home.locator('#people li', { hasText: '서연' }).locator('.del').click();
+  await home.locator('#people li', { hasText: '서연' }).locator('.del').click();
+  await home.waitForFunction((n) => document.querySelectorAll('#people li').length === n - 1, before);
+  await home.click('a[href="/c"]');
+  await home.waitForSelector('.weeks a');
+  assert.equal(await home.locator('.weeks a').count(), 30);
+  assert.match(await home.textContent('a[href="/w/1-7"]'), /지남/);
+  await shot(home, '19-course-map');
+  await home.click('a[href="/w/1-7"]');
+  await home.waitForSelector('.tabs');
+  await home.click('[data-tab="all"]');
+  await home.waitForSelector('.rec');
+  await home.waitForSelector('#slides iframe');
+  await shot(home, '20-week-teacher-all');
+  await home.screenshot({ path: `${SHOTS}/20b-week-teacher-full.png`, fullPage: true });
+  await home.click('#edit');
+  await home.fill('#e-goals', '공용·개인·서비스 영역을 나눈다\n주요 동선을 짧게 그린다');
+  await home.fill('#e-materials', '조닝 참고 영상 | https://example.com/zoning');
+  await home.click('#draft');
+  await home.waitForFunction(() => /초안/.test(document.querySelector('#e-recap').value));
+  await home.click('#save');
+  await home.waitForSelector('.recap li');
+  assert.match(await home.textContent('.recap'), /조닝은 비슷한 성격/);
+  await shot(home, '21-week-teacher-summary');
+  // 학생 폰: 같은 주차 페이지, 이름 없는 기록, 언어 바꾸기
+  await phone.goto(BASE + '/w/1-7');
+  await phone.waitForSelector('.tabs');
+  await phone.click('[data-tab="all"]');
+  await phone.waitForSelector('.rec');
+  const stText = await phone.textContent('#page');
+  assert.doesNotMatch(stText, /소장님 홈/);
+  assert.match(stText, /이름 없이/);
+  assert.match(stText, /공용·개인·서비스/);
+  await phone.screenshot({ path: `${SHOTS}/22-week-student.png`, fullPage: false });
+  await phone.selectOption('#lang', 'vi');
+  await phone.waitForFunction(() => /\[vi\]/.test(document.querySelector('h1').textContent));
+  await shot(phone, '23-week-student-vi');
+  // 무대에서 나가기
+  await stage.mouse.move(200, 200);
+  await stage.waitForSelector('.stage-home', { state: 'visible' });
+  await shot(stage, '24-stage-home-button');
+
   bots.forEach((b) => b.ws.close());
   assert.deepEqual(errors, [], '브라우저 오류 없음');
   console.log('e2e 통과');

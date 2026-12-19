@@ -324,7 +324,7 @@ function renderIdle() {
     .map((p) => `<figure class="ph"><img src="/img/${esc(p.id)}/t" alt="${esc(p.what || '사진')}" loading="lazy"><figcaption>${p.what ? `<b>${esc(p.what)}</b>` : ''}<span>${esc(p.why)}</span><button class="link" data-del="${esc(p.id)}">지우기</button></figcaption></figure>`)
     .join('');
   app.innerHTML = `
-    <div class="top"><div class="where"><span>${esc(view ? view.name : '')}</span></div></div>
+    <div class="top"><div class="where"><span>${esc(view ? view.name : '')}</span></div><a class="chip" style="width:auto;display:inline-flex;align-items:center;padding:0 14px;text-decoration:none" href="/c">과정 지도 →</a></div>
     <div class="body enter">
       <p class="big">${latest ? '오늘 기록됐어요' : '수업이 열리면 여기에 할 일이 나타나요'}</p>
       <section class="why">

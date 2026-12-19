@@ -1,13 +1,6 @@
-import { connect, esc, getKey, setKey, keyForm, toast } from '/common.js';
+import { connect, esc, getKey, setKey, keyForm, toast, SLIDE_CSS } from '/common.js';
 
 const root = document.getElementById('stage');
-const SLIDE_CSS = `
-  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-  html,body{margin:0;height:100%}
-  body{font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif;color:#111418;word-break:keep-all;font-size:calc(var(--u)*1.9);line-height:1.55}
-  .kicker{color:#2b59c3;font-weight:700;font-size:calc(var(--u)*1.25);margin:0 0 1vh}
-  h1{font-size:calc(var(--u)*3.6);line-height:1.2;margin:0 0 3vh}
-  ul,ol{margin:0;padding-left:1.4em}li{margin:0.6vh 0}p{margin:2vh 0 0}b{font-weight:800}`;
 
 let lastKey = '';
 // 무대 글자 단위(px): 가로 화면은 너비의 1%, 세로 화면은 2.3%
@@ -146,3 +139,19 @@ function gallery(g) {
   const items = g.items.slice(-30).map((p) => `<figure><img src="/img/${esc(p.id)}/t" alt=""><figcaption><b>${esc(p.name)}</b> ${esc(p.what || '')}</figcaption></figure>`).join('');
   return `<div class="act"><span class="kicker">${esc(g.title)} · ${g.items.length}장</span><div class="wall">${items}</div></div>`;
 }
+
+// 나가기: 마우스를 움직이거나 화면을 누르면 왼쪽 위에 "← 홈"이 잠깐 보인다
+const homeBtn = document.createElement('a');
+homeBtn.href = '/t';
+homeBtn.className = 'stage-home';
+homeBtn.textContent = '← 홈';
+homeBtn.hidden = true;
+document.body.append(homeBtn);
+let ht;
+const peek = () => {
+  homeBtn.hidden = false;
+  clearTimeout(ht);
+  ht = setTimeout(() => (homeBtn.hidden = true), 3000);
+};
+addEventListener('mousemove', peek);
+addEventListener('pointerdown', peek);

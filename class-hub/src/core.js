@@ -91,6 +91,26 @@ export class Core {
     this.dirty.add('live');
   }
 
+  // 명단에서 빼기(잘못 들어온 이름, 테스트 학생). 지난 수업 응답은 기록에 남고 이름만 '?'가 된다
+  removeStudent(sid) {
+    if (!this.roster[sid]) return false;
+    delete this.roster[sid];
+    for (const p of Object.values(this.photos)) if (p.sid === sid) this.removePhoto(sid, p.id);
+    if (this.live) {
+      this.live.help = this.live.help.filter((x) => x !== sid);
+      this.dirty.add('live');
+    }
+    this.dirty.add('roster');
+    return true;
+  }
+  rosterList() {
+    const count = {};
+    for (const p of Object.values(this.photos)) count[p.sid] = (count[p.sid] || 0) + 1;
+    return Object.entries(this.roster)
+      .map(([sid, r]) => ({ sid, name: r.name, lang: r.lang || 'ko', photos: count[sid] || 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  }
+
   // ---------- 진행 (소장님) ----------
   start(lessonId) {
     const lesson = this.lessons.find((l) => l.id === lessonId);
@@ -99,6 +119,7 @@ export class Core {
     this.live = {
       id: rid(),
       lessonId: lesson.id,
+      term: lesson.term || 1,
       week: lesson.week,
       title: lesson.title,
       steps: lesson.steps,
@@ -109,6 +130,7 @@ export class Core {
       help: [],
       pending: [],
       teams: null,
+      visited: [0],
       startedAt: this.now(),
     };
     this.dirty.add('live');
@@ -121,6 +143,7 @@ export class Core {
     if (!this.live) return;
     const n = Math.max(0, Math.min(this.live.steps.length - 1, i | 0));
     this.live.i = n;
+    if (!(this.live.visited ||= [0]).includes(n)) this.live.visited.push(n);
     this.live.phase = 'ready';
     this.live.teams = null;
     this.live.spot = null;

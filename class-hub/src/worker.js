@@ -3,6 +3,9 @@ import { Core } from './core.js';
 import { LESSONS } from './lessons/index.js';
 import { Captions, translate } from './caption.js';
 import { LANG, isLang } from '../public/langs.js';
+import COURSE from './course.json';
+import { courseView, weekView, cleanEdit, plan } from './weeks.js';
+import { recapInput, draftRecap } from './recap.js';
 
 // 반 하나 = Durable Object 하나. 모든 화면이 /ws 로 이 방에 붙는다.
 export default {
@@ -13,7 +16,11 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
       return room().fetch(request);
     }
-    if (url.pathname === '/api/photo' || url.pathname.startsWith('/img/')) return room().fetch(request);
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/img/')) return room().fetch(request);
+    // 소장님 홈(/t), 과정 지도(/c), 주차 페이지(/w/1-7)는 한 페이지가 주소를 보고 그린다
+    if (url.pathname === '/t' || url.pathname === '/c' || /^\/w\/[12]-\d{1,2}$/.test(url.pathname)) {
+      return env.ASSETS.fetch(new Request(new URL('/course', url), request));
+    }
     return env.ASSETS.fetch(request);
   },
 };
@@ -29,13 +36,16 @@ export class ClassRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.ctx.blockConcurrencyWhile(async () => {
-      const [roster, live, meta, sessions, photoList] = await Promise.all([
+      const [roster, live, meta, sessions, photoList, weditList] = await Promise.all([
         ctx.storage.get('roster'),
         ctx.storage.get('live'),
         ctx.storage.get('meta'),
         ctx.storage.list({ prefix: 'session:' }),
         ctx.storage.list({ prefix: 'photo:' }),
+        ctx.storage.list({ prefix: 'wedit:' }),
       ]);
+      this.edits = {};
+      for (const [k, v] of weditList) this.edits[k.slice(6)] = v;
       const photos = {};
       for (const [, p] of photoList) photos[p.id] = p;
       const archive = {};
@@ -66,6 +76,7 @@ export class ClassRoom extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/api/photo') return this.upload(request);
+    if (url.pathname.startsWith('/api/')) return this.api(request, url);
     if (url.pathname.startsWith('/img/')) return this.image(url.pathname);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -254,6 +265,107 @@ export class ClassRoom extends DurableObject {
       );
     }
     return json({ ok: true, id });
+  }
+
+  // ---------- 과정 지도·주차 페이지·명단 (HTTP) ----------
+  async api(request, url) {
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    const core = this.core;
+    const teacher = !!this.env.TEACHER_KEY && sameKey(request.headers.get('x-key') || '', this.env.TEACHER_KEY);
+    const sid = core.auth(request.headers.get('x-token') || '');
+    const viewer = teacher ? { role: 'teacher' } : { role: 'student', sid };
+    const path = url.pathname.slice(5); // course, week/1-7, ...
+    const body = async () => {
+      try {
+        return await request.json();
+      } catch {
+        return {};
+      }
+    };
+    if (path === 'whoami') return json({ teacher, student: sid ? core.roster[sid].name : null, lang: sid ? core.langOf(sid) : 'ko' });
+    if (path === 'course' && request.method === 'GET') {
+      const v = courseView(core, COURSE, this.edits, teacher);
+      if (teacher) v.live = core.live ? { title: core.live.title, week: core.live.week, code: core.live.code } : null;
+      return json(v);
+    }
+    let m = path.match(/^week\/([12]-\d{1,2})(\/draft)?$/);
+    if (m) {
+      const id = m[1];
+      if (request.method === 'GET') {
+        const v = weekView(core, COURSE, this.edits, id, viewer);
+        if (!v) return json({ error: '없는 주차예요.' }, 404);
+        const lang = url.searchParams.get('lang');
+        if (!teacher && isLang(lang) && lang !== 'ko') await this.translateWeek(v, lang);
+        return json(v);
+      }
+      if (!teacher) return json({ error: '소장님만 고칠 수 있어요.' }, 403);
+      if (!COURSE.weeks.some((w) => w.id === id)) return json({ error: '없는 주차예요.' }, 404);
+      if (m[2]) {
+        // 세 줄 정리 초안
+        const v = weekView(core, COURSE, this.edits, id, viewer);
+        if (!v.record) return json({ error: '아직 이 주차 수업 기록이 없어요.' }, 400);
+        let lines;
+        try {
+          lines = this.env.FAKE_TRANSLATE
+            ? ['(초안) 조닝은 비슷한 성격의 공간을 묶는 일이다.', '(초안) 동선은 짧고 덜 겹칠수록 좋다.', '(초안) AI 배치안은 치수부터 확인한다.']
+            : await draftRecap(this.env.AI, this.env.TRANSLATE_MODEL || '@cf/google/gemma-4-26b-a4b-it', recapInput(v, v.record));
+        } catch (e) {
+          return json({ error: '초안을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.' }, 502);
+        }
+        this.edits[id] = { ...(this.edits[id] || {}), draft: lines };
+        await this.ctx.storage.put(`wedit:${id}`, this.edits[id]);
+        return json({ draft: lines });
+      }
+      if (request.method === 'POST') {
+        const edit = { ...(this.edits[id] || {}), ...cleanEdit(await body()) };
+        this.edits[id] = edit;
+        await this.ctx.storage.put(`wedit:${id}`, edit);
+        return json({ ok: true, plan: plan(COURSE.weeks.find((w) => w.id === id), edit) });
+      }
+    }
+    if (path === 'roster') {
+      if (!teacher) return json({ error: '소장님만 볼 수 있어요.' }, 403);
+      if (request.method === 'GET') return json({ items: core.rosterList() });
+      if (request.method === 'POST') {
+        const b = await body();
+        if (!core.removeStudent(String(b.remove || ''))) return json({ error: '이미 없는 학생이에요.' }, 404);
+        // 그 학생 폰의 연결은 다시 이름을 묻게 한다
+        for (const w of this.ctx.getWebSockets()) {
+          const a = w.deserializeAttachment() || {};
+          if (a.role === 'student' && a.sid === b.remove) {
+            w.serializeAttachment({ role: null });
+            try { w.send(JSON.stringify({ t: 'need_join', live: !!core.live })); } catch { /* 무시 */ }
+          }
+        }
+        await this.persist();
+        this.broadcast();
+        return json({ ok: true, items: core.rosterList() });
+      }
+    }
+    return json({ error: 'not found' }, 404);
+  }
+
+  // 유학생이 주차 페이지를 자기 언어로: 글 칸을 한 번에 번역하고 기억해 둔다
+  async translateWeek(v, lang) {
+    const fields = [['title'], ['goals'], ['prep'], ['homework'], ['recap']];
+    const texts = [];
+    for (const [k] of fields) (Array.isArray(v[k]) ? v[k] : [v[k]]).forEach((t) => texts.push(t));
+    v.flow.forEach((f) => texts.push(f.name, f.what));
+    const key = `${lang}:${texts.join('\u0001')}`;
+    this.wcache ||= new Map();
+    let out = this.wcache.get(key);
+    if (!out) {
+      out = await Promise.all(texts.map((t) => (t ? this.translateLine({ text: t, lang: 'ko' }, [lang]).then((r) => r[lang] || t).catch(() => t) : t)));
+      if (this.wcache.size > 200) this.wcache.clear();
+      this.wcache.set(key, out);
+    }
+    let k = 0;
+    for (const [f] of fields) {
+      if (Array.isArray(v[f])) v[f] = v[f].map(() => out[k++]);
+      else v[f] = out[k++];
+    }
+    v.flow = v.flow.map((f) => ({ ...f, name: out[k++], what: out[k++] }));
+    v.lang = lang;
   }
 
   async translateText(text, from) {
