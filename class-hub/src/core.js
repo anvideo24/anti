@@ -7,12 +7,14 @@ const MAX_TEXT = 500;
 const MAX_ROSTER = 80;
 const MAX_PENDING = 20;
 
+import { isLang } from '../public/langs.js';
+
 const rid = () => crypto.randomUUID();
 const clip = (s, n) => String(s ?? '').trim().slice(0, n);
 
 export class Core {
   constructor({ roster = {}, live = null, meta = {}, archive = {}, lessons = [], classSize = 25, teamCount = 10, random = Math.random, now = () => Date.now() } = {}) {
-    this.roster = roster;      // { sid: { name, tokens: [] } }
+    this.roster = roster;      // { sid: { name, tokens: [], lang } }
     this.live = live;          // 진행 중 수업 또는 null
     this.meta = meta;          // { lastEndedId }
     this.archive = archive;    // { id: 끝난 수업 }
@@ -32,7 +34,17 @@ export class Core {
     if (!token) return null;
     return Object.keys(this.roster).find((sid) => this.roster[sid].tokens.includes(token)) || null;
   }
-  join(codeIn, nameIn) {
+  // 자막을 볼 언어(기본 한국어)
+  langOf(sid) {
+    return (this.roster[sid] && this.roster[sid].lang) || 'ko';
+  }
+  setLang(sid, lang) {
+    if (!this.roster[sid] || !isLang(lang)) return false;
+    this.roster[sid].lang = lang;
+    this.dirty.add('roster');
+    return true;
+  }
+  join(codeIn, nameIn, langIn) {
     const name = clip(nameIn, MAX_NAME);
     const code = clip(codeIn, 8);
     if (!this.live) return { error: '지금 열린 수업이 없어요. 수업이 시작되면 다시 들어와 주세요.' };
@@ -49,7 +61,7 @@ export class Core {
     if (Object.keys(this.roster).length >= MAX_ROSTER) return { error: '반 인원이 가득 찼어요. 소장님께 알려 주세요.' };
     const sid = rid();
     const token = rid();
-    this.roster[sid] = { name, tokens: [token] };
+    this.roster[sid] = { name, tokens: [token], lang: isLang(langIn) ? langIn : 'ko' };
     this.dirty.add('roster');
     return { status: 'joined', sid, token, name };
   }
@@ -170,7 +182,7 @@ export class Core {
 
   studentView(sid) {
     const me = this.roster[sid];
-    const base = { name: me ? me.name : '' };
+    const base = { name: me ? me.name : '', lang: this.langOf(sid) };
     if (!this.live) return { ...base, live: false };
     const L = this.live;
     const s = this.step();

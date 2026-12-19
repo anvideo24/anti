@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Core } from './core.js';
 import { LESSONS } from './lessons/index.js';
+import { Captions, translate } from './caption.js';
+import { LANG, isLang } from '../public/langs.js';
 
 // 반 하나 = Durable Object 하나. 모든 화면이 /ws 로 이 방에 붙는다.
 export default {
@@ -34,6 +36,7 @@ export class ClassRoom extends DurableObject {
       ]);
       const archive = {};
       for (const [, s] of sessions) archive[s.id] = s;
+      this.captions = new Captions();
       this.core = new Core({
         roster: roster || {},
         live: live || null,
@@ -44,6 +47,15 @@ export class ClassRoom extends DurableObject {
         teamCount: Number(env.TEAM_COUNT || 10),
       });
     });
+  }
+
+  // 번역: Workers AI. 로컬 확인용으로 FAKE_TRANSLATE가 있으면 "[언어] 원문"을 돌려준다
+  async translateLine(line, targets) {
+    if (this.env.FAKE_TRANSLATE) {
+      await new Promise((r) => setTimeout(r, 50));
+      return Object.fromEntries(targets.filter((c) => c !== line.lang).map((c) => [c, `[${c}] ${line.text}`]));
+    }
+    return translate(this.env.AI, this.env.TRANSLATE_MODEL || '@cf/google/gemma-4-26b-a4b-it', line.text, line.lang, targets);
   }
 
   async fetch() {
@@ -84,7 +96,7 @@ export class ClassRoom extends DurableObject {
         break;
       }
       case 'join': {
-        const r = core.join(m.code, m.name);
+        const r = core.join(m.code, m.name, m.lang);
         if (r.error) {
           send({ t: 'join_error', text: r.error });
           break;
@@ -109,6 +121,26 @@ export class ClassRoom extends DurableObject {
         if (att.role !== 'student') return;
         core.setHelp(att.sid, !!m.on);
         break;
+      case 'lang':
+        if (att.role !== 'student') return;
+        core.setLang(att.sid, m.lang);
+        break;
+      case 'say': {
+        // 발표자 폰(또는 소장님 리모컨)에서 들어온 음성 인식 결과
+        const who = att.role === 'student' ? att.sid : att.role === 'remote' ? 'teacher' : null;
+        if (!who || !this.captions.isSpeaker(who)) return;
+        if (isLang(m.lang)) this.captions.setLang(m.lang);
+        if (!m.final) {
+          if (this.captions.interim(m.text)) this.sendCaptions();
+          return;
+        }
+        const line = this.captions.final(m.text);
+        if (!line) return;
+        this.sendCaptions();
+        const tr = await this.translateLine(line, this.captionTargets());
+        if (this.captions.fill(line.id, tr)) this.sendCaptions();
+        return;
+      }
       case 'records':
         if (att.role !== 'student') return;
         return send({ t: 'records', items: core.records(att.sid) });
@@ -122,8 +154,16 @@ export class ClassRoom extends DurableObject {
         else if (op === 'prev') core.prev();
         else if (op === 'goto') core.goto(m.i);
         else if (op === 'teams') core.pickTeams();
-        else if (op === 'end') core.end();
+        else if (op === 'end') {
+          core.end();
+          this.captions.stop();
+        }
         else if (op === 'ackHelp') core.setHelp(m.sid, false);
+        else if (op === 'caption') {
+          if (m.speaker === 'teacher') this.captions.start('teacher', '소장님', isLang(m.lang) ? m.lang : 'ko');
+          else if (m.speaker && core.roster[m.speaker]) this.captions.start(m.speaker, core.roster[m.speaker].name, core.langOf(m.speaker));
+          else this.captions.stop();
+        }
         else if (op === 'reject') core.reject(m.reqId);
         else if (op === 'approve') {
           const r = core.approve(m.reqId);
@@ -144,6 +184,37 @@ export class ClassRoom extends DurableObject {
     }
     await this.persist();
     this.broadcast();
+    this.sendCaptions();
+  }
+
+  // 지금 접속한 사람들이 보는 언어 + 무대(한국어)
+  captionTargets() {
+    const langs = new Set(['ko']);
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment() || {};
+      if (a.role === 'student') langs.add(this.core.langOf(a.sid));
+    }
+    return [...langs];
+  }
+
+  // 자막은 화면 전체 상태와 따로 보낸다(말하는 동안 자주 바뀌므로)
+  sendCaptions() {
+    const cap = this.captions;
+    const cache = {};
+    const viewFor = (lang) => (cache[lang] ||= cap.view(lang));
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment() || {};
+      let msg = null;
+      if (a.role === 'student') msg = { t: 'caption', c: viewFor(this.core.langOf(a.sid)), me: cap.isSpeaker(a.sid) };
+      else if (a.role === 'stage') msg = { t: 'caption', c: viewFor('ko') };
+      else if (a.role === 'remote') msg = { t: 'caption', c: viewFor('ko'), me: cap.isSpeaker('teacher') };
+      if (!msg) continue;
+      try {
+        w.send(JSON.stringify(msg));
+      } catch {
+        /* 끊긴 소켓은 무시 */
+      }
+    }
   }
 
   async webSocketClose(ws) {
@@ -183,7 +254,7 @@ export class ClassRoom extends DurableObject {
       try {
         if (a.role === 'student') w.send(JSON.stringify({ t: 'state', view: this.core.studentView(a.sid) }));
         else if (a.role === 'stage') w.send(JSON.stringify({ t: 'state', view: (stage ||= this.core.stageView(online.length)) }));
-        else if (a.role === 'remote') w.send(JSON.stringify({ t: 'state', view: (remote ||= this.core.remoteView(online)) }));
+        else if (a.role === 'remote') w.send(JSON.stringify({ t: 'state', view: (remote ||= { ...this.core.remoteView(online), people: online.map((sid) => ({ sid, name: this.core.roster[sid]?.name || '?', lang: LANG[this.core.langOf(sid)].label })).sort((x, y) => x.name.localeCompare(y.name, 'ko')), caption: this.captions.on ? { speaker: this.captions.on.speaker, name: this.captions.on.name } : null }) }));
       } catch {
         /* 끊긴 소켓은 무시 */
       }

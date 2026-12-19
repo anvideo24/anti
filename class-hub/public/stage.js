@@ -19,6 +19,7 @@ function start(key) {
     (m) => {
       if (m.t === 'denied') { setKey(''); return keyForm(root, () => location.reload()); }
       if (m.t === 'error' || m.t === 'toast') return toast(m.text);
+      if (m.t === 'caption') return subtitles(m.c);
       if (m.t === 'state') {
         const k = JSON.stringify(m.view);
         if (k !== lastKey) { lastKey = k; lastView = m.view; render(m.view); }
@@ -113,3 +114,18 @@ addEventListener('resize', () => {
 });
 // 화면을 두 번 누르면 전체 화면
 addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()));
+
+// 발표 자막: 어떤 화면 위에도 아래쪽에 한국어로 뜬다
+function subtitles(c) {
+  let el = document.getElementById('subs');
+  if (!c) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'subs';
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  const lines = c.lines.slice(-2).map((l) => `<p class="${l.waiting ? 'wait' : ''}">${esc(l.text)}</p>`).join('');
+  const partial = c.partial ? (c.speakerLang === 'ko' ? c.partial : '…') : '';
+  el.innerHTML = `<span class="who">${esc(c.speaker)} · ${esc(c.speakerLabel)}${c.speakerLang === 'ko' ? '' : ' → 한국어'}</span>${lines}${partial ? `<p class="part">${esc(partial)}</p>` : ''}${!lines && !partial ? '<p class="part">발표가 시작되면 자막이 나와요</p>' : ''}`;
+}

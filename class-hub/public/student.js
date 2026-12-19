@@ -1,4 +1,6 @@
 import { connect, esc, toast } from '/common.js';
+import { LANGS, LANG } from '/langs.js';
+import { speechSupported, createSpeaker } from '/speech.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -10,6 +12,12 @@ let lastMode = '';
 let editing = false;
 let records = null;
 const drafts = {}; // stepId -> { choice, reason, text, fields }
+let cap = null; // 발표 자막(켜져 있을 때만)
+let capMe = false; // 내가 발표자인지
+let speaker = null; // 내 폰의 음성 인식
+let speakLang = '';
+let myPartial = '';
+let micState = 'off';
 
 const hub = connect(onMessage, (api) => api.send({ t: 'hello', role: 'student', token }));
 
@@ -24,6 +32,7 @@ function onMessage(m) {
     return;
   }
   if (m.t === 'toast') return toast(m.text);
+  if (m.t === 'caption') return onCaption(m);
   if (m.t === 'records') {
     records = m.items;
     if (screen === 'idle') renderIdle();
@@ -65,6 +74,8 @@ function renderJoin({ live }) {
       <input id="code" class="field" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" value="${esc(code)}" placeholder="화면의 네 자리 숫자" required>
       <label for="name">반에서 불릴 이름</label>
       <input id="name" class="field" maxlength="20" autocomplete="nickname" placeholder="예: 지우" required>
+      <label for="lang">자막 언어 · Caption language</label>
+      <select id="lang" class="field">${langOptions(guessLang())}</select>
       <div class="spacer"></div>
       <button class="main">들어가기</button>
     </form>`;
@@ -75,7 +86,7 @@ function renderJoin({ live }) {
   (code ? nameIn : codeIn).focus();
   f.onsubmit = (e) => {
     e.preventDefault();
-    hub.send({ t: 'join', code: codeIn.value.trim(), name: nameIn.value.trim() });
+    hub.send({ t: 'join', code: codeIn.value.trim(), name: nameIn.value.trim(), lang: f.querySelector('#lang').value });
   };
 }
 
@@ -83,7 +94,80 @@ function header() {
   const dots = view.map.map((x) => `<i class="${x.state === 'next' ? '' : x.state}"></i>`).join('');
   return `<div class="top">
     <div class="where"><span>${esc(view.week)}주차 · ${esc(view.title)}</span><div class="dots" aria-hidden="true">${dots}</div></div>
-    <button class="help" id="help" aria-pressed="${view.help}">${view.help ? '신호 보냄' : '막혔어요'}</button>
+    <div class="tools"><select class="chip" id="mylang" aria-label="자막 언어 · Caption language">${langOptions(view.lang, true)}</select>
+    <button class="help" id="help" aria-pressed="${view.help}">${view.help ? '신호 보냄' : '막혔어요'}</button></div>
+  </div>`;
+}
+
+function guessLang() {
+  const n = (navigator.language || 'ko').slice(0, 2);
+  return LANG[n] ? n : 'ko';
+}
+function langOptions(sel, short) {
+  return LANGS.map((l) => `<option value="${l.code}" ${l.code === sel ? 'selected' : ''}>${short ? l.code.toUpperCase() : esc(l.label)}</option>`).join('');
+}
+
+// ---------- 발표 자막 ----------
+function onCaption(m) {
+  const wasOn = !!cap;
+  const wasMe = capMe;
+  cap = m.c;
+  capMe = !!(m.c && m.me);
+  if (capMe && !speaker) {
+    speakLang = (cap && cap.speakerLang) || view?.lang || 'ko';
+    speaker = createSpeaker({
+      lang: LANG[speakLang].speech,
+      onText: (text, final) => {
+        myPartial = final ? '' : text;
+        hub.send({ t: 'say', text, final, lang: speakLang });
+        paintCaption();
+      },
+      onState: (st) => {
+        micState = st;
+        if (st === 'denied') toast('마이크 권한을 허용해 주세요 · Please allow the microphone');
+        if (screen === 'live') renderLive();
+      },
+    });
+  }
+  if (!capMe && speaker) {
+    speaker.stop();
+    speaker = null;
+    micState = 'off';
+    myPartial = '';
+  }
+  if (screen !== 'live') return;
+  if (wasOn !== !!cap || wasMe !== capMe) renderLive();
+  else paintCaption();
+}
+
+function captionLines(n) {
+  if (!cap) return '';
+  const lines = cap.lines.slice(-n).map((l) => `<p class="cl${l.waiting ? ' wait' : ''}">${esc(l.text)}${l.orig ? `<small>${esc(l.orig)}</small>` : ''}</p>`).join('');
+  const sameLang = cap.speakerLang === cap.lang;
+  const partial = capMe ? myPartial : sameLang ? cap.partial : cap.partial ? '…' : '';
+  return lines + (partial ? `<p class="cl part">${esc(partial)}</p>` : '') || `<p class="muted">${capMe ? '말하면 여기에 글자로 나와요 · Your words appear here' : '발표가 시작되면 자막이 나와요 · Captions will appear here'}</p>`;
+}
+function paintCaption() {
+  const box = app.querySelector('#cap');
+  if (!box) return;
+  box.innerHTML = captionLines(Number(box.dataset.n || 4));
+  box.scrollTop = box.scrollHeight;
+}
+
+function speakBody() {
+  if (!speechSupported) {
+    return `<div class="body center enter"><p class="big">발표 자막 · Live captions</p>
+      <p class="muted">이 브라우저는 음성 인식이 안 돼요. Chrome이나 Safari로 이 주소를 열어 주세요.<br>This browser can't do speech recognition. Please open this page in Chrome or Safari.</p></div>`;
+  }
+  const on = micState === 'on';
+  return `<div class="body enter">
+    <p class="muted">발표 자막 · Live captions</p>
+    <p class="big">${on ? '듣고 있어요 · Listening' : '내 발표 차례예요 · Your turn'}</p>
+    <label for="slang">내가 말할 언어 · I will speak in</label>
+    <select id="slang" class="field">${langOptions(speakLang)}</select>
+    <div class="capbox" id="cap" data-n="5"></div>
+    <div class="spacer"></div>
+    <button class="main${on ? ' stop' : ''}" id="mic">${on ? '멈추기 · Stop' : '말하기 시작 · Start speaking'}</button>
   </div>`;
 }
 
@@ -91,6 +175,18 @@ function renderLive() {
   const v = view;
   let body = '';
   const mode = v.mode === 'sent' && editing ? 'answer' : v.mode;
+  if (cap && capMe) {
+    app.innerHTML = header() + speakBody();
+    wire(null);
+    paintCaption();
+    return;
+  }
+  if (cap && mode === 'watch') {
+    app.innerHTML = header() + `<div class="body enter"><p class="muted">${esc(cap.speaker)} 발표 · ${esc(cap.speakerLabel)}</p><div class="capbox big" id="cap" data-n="6"></div></div>`;
+    wire(null);
+    paintCaption();
+    return;
+  }
   if (mode === 'watch') {
     body = `<div class="body enter"><p class="big">화면을 보세요</p><p class="muted">오늘의 지도</p>
       <ol class="map">${v.map.map((x) => `<li class="${x.state}">${esc(x.title)}</li>`).join('')}</ol></div>`;
@@ -103,8 +199,9 @@ function renderLive() {
   } else if (mode === 'closed') {
     body = `<div class="body center enter"><p class="big">마감됐어요</p><p class="muted">화면을 보세요.</p></div>`;
   } else if (mode === 'result') body = result(v.step, v.result);
-  app.innerHTML = header() + body;
+  app.innerHTML = header() + (cap ? `<div class="capbox strip" id="cap" data-n="1"></div>` : '') + body;
   wire(v.step);
+  paintCaption();
 }
 
 function form(s, mine) {
@@ -165,6 +262,12 @@ function result(s, r) {
 function wire(s) {
   const help = app.querySelector('#help');
   if (help) help.onclick = () => hub.send({ t: 'help', on: !view.help });
+  const ml = app.querySelector('#mylang');
+  if (ml) ml.onchange = () => hub.send({ t: 'lang', lang: ml.value });
+  const mic = app.querySelector('#mic');
+  if (mic) mic.onclick = () => (speaker.on ? speaker.stop() : speaker.start());
+  const sl = app.querySelector('#slang');
+  if (sl) sl.onchange = () => { speakLang = sl.value; speaker.setLang(LANG[speakLang].speech); };
   const edit = app.querySelector('#edit');
   if (edit) edit.onclick = () => { editing = true; renderLive(); };
   const f = app.querySelector('#f');

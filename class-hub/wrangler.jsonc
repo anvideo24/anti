@@ -8,6 +8,8 @@
     "bindings": [{ "name": "CLASSROOM", "class_name": "ClassRoom" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClassRoom"] }],
-  "vars": { "CLASS_SIZE": "25", "TEAM_COUNT": "10" }
+  // 발표 자막 번역(Workers AI, 무료 하루 10,000 뉴런 안에서 충분)
+  "ai": { "binding": "AI" },
+  "vars": { "CLASS_SIZE": "25", "TEAM_COUNT": "10", "TRANSLATE_MODEL": "@cf/google/gemma-4-26b-a4b-it" }
   // TEACHER_KEY 는 비밀값: `npx wrangler secret put TEACHER_KEY`
 }

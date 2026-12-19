@@ -1,9 +1,13 @@
 import { connect, esc, getKey, setKey, keyForm, toast } from '/common.js';
+import { speechSupported, createSpeaker } from '/speech.js';
 
 const root = document.getElementById('remote');
 let hub;
 let v = null;
-const open = { missing: false, steps: false };
+const open = { missing: false, steps: false, cap: false };
+let cap = null; // 자막(한국어로 본 것)
+let me = null; // 소장님이 발표자일 때 이 폰의 음성 인식
+let micOn = false;
 let armEnd = 0;
 
 const PHASE = { ready: '설명 중 · 학생 화면은 쉬는 중', open: '열림 · 학생이 답하는 중', closed: '마감 · 아직 공개 전', revealed: '결과 공개됨' };
@@ -13,6 +17,7 @@ function start(key) {
     (m) => {
       if (m.t === 'denied') { setKey(''); return keyForm(root, () => location.reload()); }
       if (m.t === 'error' || m.t === 'toast') return toast(m.text);
+      if (m.t === 'caption') return onCaption(m);
       if (m.t === 'state') { v = m.view; render(); }
     },
     (api) => api.send({ t: 'hello', role: 'remote', key }),
@@ -41,6 +46,41 @@ function summary(s, heading) {
   </section>`;
 }
 
+function onCaption(m) {
+  cap = m.c;
+  const mine = !!(m.c && m.me);
+  if (mine && !me) {
+    me = createSpeaker({
+      lang: 'ko-KR',
+      onText: (text, final) => hub.send({ t: 'say', text, final, lang: 'ko' }),
+      onState: (st) => {
+        micOn = st === 'on';
+        if (st === 'denied') toast('마이크 권한을 허용해 주세요');
+        if (v) render();
+      },
+    });
+  }
+  if (!mine && me) { me.stop(); me = null; micOn = false; }
+  const box = root.querySelector('#rcap');
+  if (box) box.textContent = cap && cap.lines.length ? cap.lines[cap.lines.length - 1].text : '아직 자막이 없어요';
+}
+
+function captionPanel() {
+  if (!open.cap && !v.caption) return '';
+  if (v.caption) {
+    const teacher = v.caption.speaker === 'teacher';
+    const last = cap && cap.lines.length ? cap.lines[cap.lines.length - 1].text : '아직 자막이 없어요';
+    return `<section class="card"><small>발표 자막 켜짐</small><strong>${esc(v.caption.name)}</strong>
+      <span id="rcap">${esc(last)}</span>
+      ${teacher ? (speechSupported ? `<button class="mini" id="tmic" style="margin-top:8px;min-height:44px">${micOn ? '멈추기' : '말하기 시작(한국어)'}</button>` : '<span>이 브라우저는 음성 인식이 안 돼요. Chrome이나 Safari로 여세요.</span>') : ''}
+      <button class="mini dim" id="capoff" style="margin-top:8px;min-height:44px">자막 끄기</button></section>`;
+  }
+  const people = (v.people || []).map((p) => `<button data-speaker="${esc(p.sid)}">${esc(p.name)} <span style="color:#a3a8b1">· ${esc(p.lang)}</span></button>`).join('');
+  return `<section class="card"><small>누가 말하나요? 말한 내용이 무대에는 한국어로, 학생 폰에는 각자 고른 언어로 나옵니다.</small>
+    <div class="steps"><button data-speaker="teacher">소장님(이 폰)</button>${people || ''}</div>
+    ${people ? '' : '<span>접속한 학생이 아직 없어요</span>'}</section>`;
+}
+
 function render() {
   if (!v.live) {
     root.innerHTML = `
@@ -65,13 +105,24 @@ function render() {
     </div></details>
     <div class="spacer"></div>
     ${v.teams ? `<div style="text-align:center;font-size:17px;font-weight:700">발표 순서 · ${esc(v.teams)}</div>` : ''}
-    <div class="row2"><button class="sec" id="prev">이전</button><button class="sec" id="teams" style="flex:2">발표 팀 뽑기</button></div>
+    ${captionPanel()}
+    <div class="row2"><button class="sec" id="prev">이전</button><button class="sec" id="teams" style="flex:2">발표 팀 뽑기</button><button class="sec" id="cap" aria-pressed="${!!(open.cap || v.caption)}">자막</button></div>
     <button class="go" id="go">${mainLabel()}</button>
     <button class="endbtn" id="end">${Date.now() < armEnd ? '한 번 더 누르면 수업이 끝나요' : '수업 끝내기'}</button>`;
 
   root.querySelector('#go').onclick = () => (mainLabel() === '수업 끝내기' ? cmd('end') : cmd('next'));
   root.querySelector('#prev').onclick = () => cmd('prev');
   root.querySelector('#teams').onclick = () => cmd('teams');
+  root.querySelector('#cap').onclick = () => {
+    if (v.caption) return;
+    open.cap = !open.cap;
+    render();
+  };
+  root.querySelectorAll('[data-speaker]').forEach((b) => (b.onclick = () => { open.cap = false; cmd('caption', { speaker: b.dataset.speaker }); }));
+  const off = root.querySelector('#capoff');
+  if (off) off.onclick = () => cmd('caption', { speaker: null });
+  const tmic = root.querySelector('#tmic');
+  if (tmic) tmic.onclick = () => (me && (me.on ? me.stop() : me.start()));
   root.querySelector('#end').onclick = () => {
     if (Date.now() < armEnd) { armEnd = 0; cmd('end'); return; }
     armEnd = Date.now() + 3000;

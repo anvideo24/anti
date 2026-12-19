@@ -16,7 +16,7 @@ if (!BASE) {
   const port = 8790;
   BASE = `http://localhost:${port}`;
   const dir = mkdtempSync(join(tmpdir(), 'hub-e2e-'));
-  server = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--persist-to', dir, '--var', `TEACHER_KEY:${KEY}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  server = spawn('npx', ['wrangler', 'dev', '-c', 'wrangler.local.jsonc', '--port', String(port), '--persist-to', dir, '--var', `TEACHER_KEY:${KEY}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   await new Promise((ok, fail) => {
     const t = setTimeout(() => fail(new Error('로컬 서버가 60초 안에 뜨지 않았어요')), 60000);
     server.stdout.on('data', (d) => /Ready on/.test(d) && (clearTimeout(t), ok()));
@@ -33,15 +33,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const NAMES = ['민준', '서연', '도윤', '하은', '시우', '지아', '하준', '수아', '은우', '지유', '선우', '서윤', '유준', '채원', '연우', '하린', '정우', '윤서', '건우', '다은', '현우', '예린', '지호'];
 
 // ---------- 봇 학생 ----------
-function bot(name, code) {
+function bot(name, code, lang = 'ko') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws');
-    const me = { name, ws, view: null, answered: new Set() };
+    const me = { name, ws, view: null, answered: new Set(), cap: null };
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role: 'student', token: '' }));
     ws.onerror = reject;
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.t === 'need_join') ws.send(JSON.stringify({ t: 'join', code, name }));
+      if (m.t === 'need_join') ws.send(JSON.stringify({ t: 'join', code, name, lang }));
+      if (m.t === 'caption') me.cap = m.c;
       if (m.t === 'joined') resolve(me);
       if (m.t === 'join_error') reject(new Error(m.text));
       if (m.t === 'state') {
@@ -66,10 +67,24 @@ function bot(name, code) {
 
 const browser = await chromium.launch();
 const errors = [];
-const page = async (w, h, path, mobile) => {
+const page = async (w, h, path, mobile, fakeSpeech) => {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: !!mobile, hasTouch: !!mobile });
   // 바깥 글꼴 CDN이 막힌 환경에서도 돌도록 글꼴 요청은 건너뛴다
   await ctx.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
+  // 테스트 브라우저에는 마이크가 없으니 음성 인식을 흉내 낸다: window.__say(글, 끝났는지)
+  if (fakeSpeech) await ctx.addInitScript(() => {
+    class FakeRec {
+      start() { window.__rec = this; }
+      stop() { window.__rec = null; this.onend && this.onend(); }
+    }
+    window.webkitSpeechRecognition = FakeRec;
+    window.SpeechRecognition = FakeRec;
+    window.__say = (text, isFinal) => {
+      const r = [{ transcript: text }];
+      r.isFinal = isFinal;
+      window.__rec.onresult({ resultIndex: 0, results: [r] });
+    };
+  });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   p.on('pageerror', (e) => errors.push(`${path}: ${e.message}`));
@@ -104,18 +119,19 @@ try {
 
   step('2 phone');
   // 2) 학생 폰(브라우저): QR 주소로 들어와 이름만 넣기
-  const phone = await page(390, 844, `/?c=${code}`, true);
+  const phone = await page(390, 844, `/?c=${code}`, true, true);
   await phone.waitForSelector('#name');
   assert.equal(await phone.inputValue('#code'), code, 'QR로 오면 코드가 미리 채워짐');
   await shot(phone, '02-phone-join');
   await phone.fill('#name', '지우' + RUN);
+  await phone.selectOption('#lang', 'vi');
   await phone.click('button.main');
   await phone.waitForSelector('.help');
 
   step('3 bots');
   // 3) 봇 23명 동시 입장 → 총 24명
   const t0 = Date.now();
-  const bots = await Promise.all(NAMES.slice(0, BOTS).map((n) => bot(n + RUN, code)));
+  const bots = await Promise.all(NAMES.slice(0, BOTS).map((n, k) => bot(n + RUN, code, k % 6 === 0 ? 'en' : 'ko')));
   console.log(`봇 ${bots.length}명 입장 ${Date.now() - t0}ms`);
   await sleep(400);
   await shot(stage, '03-stage-join');
@@ -181,7 +197,40 @@ try {
   await phone.waitForSelector('.help');
   assert.ok(!(await phone.$('#name')), '새로고침 후 다시 이름을 묻지 않음');
 
-  step('7 rest');
+  step('6b caption');
+  // 6b) 발표 자막: 지우(베트남어)가 말하면 무대는 한국어, 영어 학생은 영어
+  const listener = await page(390, 844, `/?c=${code}`, true);
+  await listener.fill('#name', 'Linh' + RUN);
+  await listener.selectOption('#lang', 'en');
+  await listener.click('button.main');
+  await listener.waitForSelector('.help');
+  await remote.click('#cap');
+  await remote.click(`[data-speaker]:has-text("지우${RUN}")`);
+  await phone.waitForSelector('#mic');
+  await phone.click('#mic');
+  await phone.waitForFunction(() => !!window.__rec);
+  await phone.evaluate(() => window.__say('Xin chào, hôm nay', false));
+  await stage.waitForSelector('#subs');
+  await phone.evaluate(() => window.__say('Xin chào, hôm nay em trình bày phương án mặt bằng', true));
+  await stage.waitForFunction(() => /\[ko\] Xin chào/.test(document.getElementById('subs')?.textContent || ''));
+  await listener.waitForFunction(() => /\[en\] Xin chào/.test(document.getElementById('cap')?.textContent || ''));
+  await phone.evaluate(() => window.__say('Phòng khách nối với bếp', true));
+  await phone.evaluate(() => window.__say('để ánh sáng', false));
+  await sleep(400);
+  await shot(phone, '10b-phone-speaker');
+  await shot(listener, '10c-phone-listener-en');
+  await shot(stage, '10d-stage-subtitles');
+  await shot(remote, '10e-remote-caption');
+  const enBot = bots.find((b, k) => k % 6 === 0);
+  assert.match(enBot.cap.lines.map((l) => l.text).join(' '), /\[en\] Phòng khách/, '영어 학생 봇에게 영어 자막');
+  const koBot = bots[1];
+  assert.match(koBot.cap.lines[0].text, /^\[ko\]/, '한국어 학생에게 한국어 자막');
+  await phone.click('#mic');
+  await remote.click('#capoff');
+  await stage.waitForFunction(() => !document.getElementById('subs'));
+  await phone.waitForFunction(() => !document.getElementById('mic'));
+  await listener.close();
+
   // 7) 나머지 단계는 리모컨으로 끝까지. 학생 폰은 드래프트·법정·출구 티켓에 직접 답
   for (let guard = 0; guard < 60; guard++) {
     const label = (await remote.textContent('#go')).trim();
@@ -220,7 +269,7 @@ try {
   await shot(phone, '17-phone-records');
   const sum = await remote.textContent('.sum');
   // 같은 사람이 기기만 바꿔 들어온 경우(서연)는 한 명으로 센다
-  assert.match(sum, /참여 24명/, '요약에 참여 24명');
+  assert.match(sum, /참여 2[45]명/, '요약에 참여 인원');
   assert.match(sum, /헷갈린 것/, '요약에 헷갈린 것');
   const rec = await phone.textContent('#app');
   assert.match(rec, /오늘 기록됐어요/);
@@ -229,8 +278,9 @@ try {
   assert.deepEqual(errors, [], '브라우저 오류 없음');
   console.log('e2e 통과');
 } catch (e) {
-  console.error('e2e 실패:', e.message, errors);
-  for (const ctx of browser.contexts()) for (const p of ctx.pages()) await p.screenshot({ path: `${SHOTS}/fail-${p.url().split('/').pop() || 'phone'}.png` }).catch(() => {});
+  console.error('e2e 실패:', e.stack, errors);
+  let n = 0;
+  for (const ctx of browser.contexts()) for (const p of ctx.pages()) await p.screenshot({ path: `${SHOTS}/fail-${n++}.png` }).catch(() => {});
   process.exitCode = 1;
 } finally {
   await browser.close();
