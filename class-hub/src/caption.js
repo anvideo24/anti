@@ -81,6 +81,8 @@ export async function translate(ai, model, text, from, targets) {
       ],
       max_tokens: 400,
       temperature: 0.2,
+      // 생각 단계를 끈다: 켜 두면 한 문장에 10초 넘게 걸리고 한도를 다 써서 빈 답이 온다
+      chat_template_kwargs: { enable_thinking: false },
     });
     const body = res?.response ?? res?.choices?.[0]?.message?.content ?? '';
     const raw = typeof body === 'string' ? body : JSON.stringify(body);

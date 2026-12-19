@@ -42,8 +42,9 @@ test('번역: 모델 JSON을 쓰고, 빠진 언어는 번역 전용 모델로 �
   const ai = {
     async run(model, input) {
       calls.push(model);
+      if (model === 'llm') assert.equal(input.chat_template_kwargs.enable_thinking, false);
       if (model === '@cf/meta/m2m100-1.2b') return { translated_text: `m2m:${input.target_lang}` };
-      return { response: '물론입니다.\n{"ko": "안녕", "en": "hi"}' };
+      return { choices: [{ message: { content: '```json\n{"ko": "안녕", "en": "hi"}\n```' } }] };
     },
   };
   const out = await translate(ai, 'llm', 'xin chào', 'vi', ['ko', 'en', 'zh', 'vi', 'ko']);
