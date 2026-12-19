@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1d21">
+<title>수업 허브 · 리모컨</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  body { background: #1c1d21; color: #f2f3f5; }
+  #remote { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+  #remote .field { background: #26282d; border-color: #3a3d44; color: #f2f3f5; }
+  #remote label { color: #a3a8b1; }
+  .top { display: flex; justify-content: space-between; font-size: 13px; color: #a3a8b1; }
+  .card { border-radius: 16px; background: #26282d; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .card small { font-size: 12px; color: #a3a8b1; }
+  .card strong { font-size: 22px; }
+  .card span { font-size: 13px; color: #a3a8b1; }
+  .count { display: flex; align-items: baseline; gap: 8px; }
+  .count b { font-size: 40px; }
+  .count span { font-size: 15px; color: #a3a8b1; }
+  details { font-size: 14px; color: #d5d8dd; }
+  summary { min-height: 36px; display: flex; align-items: center; cursor: pointer; color: #a3a8b1; }
+  .alert { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 12px; padding: 10px 12px; font-size: 15px; }
+  .alert.help { background: #3a2224; }
+  .alert.req { background: #22304a; }
+  .alert div { display: flex; gap: 6px; }
+  .mini { min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: #f2f3f5; color: #1c1d21; font-size: 14px; }
+  .mini.dim { background: #3a3d44; color: #f2f3f5; }
+  .row2 { display: flex; gap: 8px; }
+  .sec { flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #2c2e33; color: #f2f3f5; font-size: 15px; }
+  .go { width: 100%; min-height: 120px; border: 0; border-radius: 22px; background: #f2f3f5; color: #111418; font-size: 26px; font-weight: 700; }
+  .go:active { transform: scale(0.99); }
+  .lesson { width: 100%; min-height: 72px; padding: 14px 18px; border: 0; border-radius: 16px; background: #26282d; color: #f2f3f5; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+  .lesson b { font-size: 18px; }
+  .lesson span { font-size: 13px; color: #a3a8b1; }
+  .steps { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .steps button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #26282d; color: #d5d8dd; text-align: left; font-size: 14px; }
+  .steps button[aria-current='step'] { background: #f2f3f5; color: #111418; font-weight: 700; }
+  .sum { display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: #d5d8dd; }
+  .sum ul { margin: 0; padding-left: 18px; }
+  .card .steps button { background: #33363c; }
+  .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 6px; max-height: 300px; overflow-y: auto; }
+  .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; color: #d5d8dd; display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+  .thumbs button[aria-pressed='true'] { border-color: #f2f3f5; }
+  .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #33363c; }
+  .thumbs span { padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rhome { color: #f2f3f5; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; }
+  .spacer { flex: 1; }
+  .sec[aria-pressed='true'] { background: #f2f3f5; color: #111418; font-weight: 700; }
+  .endbtn { align-self: center; min-height: 40px; padding: 0 14px; border: 0; background: transparent; color: #a3a8b1; font-size: 14px; text-decoration: underline; }
+</style>
+</head>
+<body>
+<main id="remote"></main>
+<script type="module" src="/remote.js"></script>
+</body>
+</html>

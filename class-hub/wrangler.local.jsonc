@@ -1,0 +1,13 @@
+{
+  // 로컬 확인용 설정: Cloudflare 로그인 없이 돌도록 번역(Workers AI)만 빼고, 번역은 흉내 낸다.
+  // npm run dev:local, npm run e2e 가 쓴다. 실제 배포는 wrangler.jsonc.
+  "name": "class-hub",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "html_handling": "drop-trailing-slash" },
+  "durable_objects": {
+    "bindings": [{ "name": "CLASSROOM", "class_name": "ClassRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClassRoom"] }],
+  "vars": { "CLASS_SIZE": "25", "TEAM_COUNT": "10", "FAKE_TRANSLATE": "1" }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 허브 · 무대</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  /* --u: 화면 너비의 1%. 세로로 긴 화면(폰)에서는 글자가 너무 작아지지 않게 키우고 한 줄로 쌓는다 */
+  :root { --u: 1vw; }
+  html, body { height: 100%; }
+  body { overflow: hidden; }
+  #stage { height: 100vh; padding: 4.5vh calc(var(--u) * 5) 4vh; display: flex; flex-direction: column; gap: 2.4vh; font-size: calc(var(--u) * 1.5); }
+  .bar-top { display: flex; justify-content: space-between; align-items: baseline; color: var(--sub); font-size: calc(var(--u) * 1.15); }
+  .content { flex: 1; min-height: 0; display: flex; gap: calc(var(--u) * 4); }
+  .slide { flex: 1; border: 0; width: 100%; height: 100%; }
+  .join { width: calc(var(--u) * 30); display: flex; flex-direction: column; justify-content: center; gap: 2vh; }
+  .join svg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+  .code { font-size: calc(var(--u) * 7.5); font-weight: 800; letter-spacing: 0.08em; line-height: 1; }
+  .act { flex: 1; display: flex; flex-direction: column; gap: 2.6vh; }
+  .kicker { color: var(--accent); font-weight: 700; font-size: calc(var(--u) * 1.25); }
+  .q { margin: 0; font-size: calc(var(--u) * 3); font-weight: 700; line-height: 1.3; }
+  .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4vh calc(var(--u) * 1.4); }
+  .rows.one { grid-template-columns: 1fr; }
+  .opt-row { position: relative; min-height: 7vh; border-radius: calc(var(--u) * 1); background: var(--surface); overflow: hidden; }
+  .opt-row .fill { position: absolute; inset: 0 auto 0 0; background: #c9d5ef; }
+  .opt-row.win .fill { background: var(--accent-mid); }
+  .opt-row .txt { position: relative; height: 100%; min-height: 7vh; display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 1); padding: 0 calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.8); }
+  .opt-row.win .txt { font-weight: 800; }
+  .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 0.8vh calc(var(--u) * 1.2); overflow: hidden; }
+  .pick { display: grid; grid-template-columns: calc(var(--u) * 6) calc(var(--u) * 7) 1fr; gap: calc(var(--u) * 1); align-items: baseline; padding: 1vh calc(var(--u) * 1.2); border-radius: calc(var(--u) * 0.8); background: var(--surface); font-size: calc(var(--u) * 1.2); }
+  .pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick b:nth-child(2) { color: var(--accent); }
+  .texts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1vh calc(var(--u) * 1); overflow: auto; }
+  .texts div { padding: 1.4vh calc(var(--u) * 1.2); border-radius: calc(var(--u) * 0.8); background: var(--surface); font-size: calc(var(--u) * 1.4); }
+  .count { align-self: flex-end; color: var(--sub); font-size: calc(var(--u) * 1.6); }
+  .count b { color: var(--ink); font-size: calc(var(--u) * 2.2); }
+  .note { color: var(--sub); font-size: calc(var(--u) * 1.6); margin: 0; }
+  .end { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2vh; }
+  .end h1 { margin: 0; font-size: calc(var(--u) * 4.5); }
+  .wall { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 1.4vh calc(var(--u) * 1); overflow: hidden; }
+  .wall figure { margin: 0; display: flex; flex-direction: column; gap: 0.6vh; }
+  .wall img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(var(--u) * 0.8); background: var(--surface); }
+  .wall figcaption { font-size: calc(var(--u) * 1.05); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wall figcaption b { color: var(--ink); }
+  .spot { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.4fr 1fr; gap: calc(var(--u) * 3); align-items: center; }
+  .spot img { width: 100%; height: 100%; max-height: 78vh; object-fit: contain; border-radius: calc(var(--u) * 1); }
+  .spot-txt { display: flex; flex-direction: column; gap: 2vh; }
+  .spot .what { margin: 0; font-size: calc(var(--u) * 2); font-weight: 700; }
+  .spot .why { margin: 0; font-size: calc(var(--u) * 2.6); font-weight: 600; line-height: 1.45; }
+  .stage-home { position: fixed; top: 12px; left: 12px; z-index: 6; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 22px; background: rgba(17, 20, 24, 0.86); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; }
+  #subs { position: fixed; left: calc(var(--u) * 5); right: calc(var(--u) * 5); bottom: 3vh; padding: 1.6vh calc(var(--u) * 2) 2vh; border-radius: calc(var(--u) * 1.2); background: rgba(17, 20, 24, 0.9); color: #fff; display: flex; flex-direction: column; gap: 0.6vh; z-index: 5; }
+  #subs .who { font-size: calc(var(--u) * 1.1); color: #b8c6ea; }
+  #subs p { margin: 0; font-size: calc(var(--u) * 2.3); font-weight: 600; line-height: 1.4; }
+  #subs p.wait, #subs p.part { color: #aab0ba; font-weight: 400; }
+  @media (orientation: portrait) {
+    :root { --u: 2.3vw; }
+    #stage { padding: 5vh 5vw 4vh; }
+    .content { flex-direction: column; }
+    .slide { min-height: 42vh; }
+    .join { width: auto; align-items: center; text-align: center; }
+    .rows { grid-template-columns: 1fr; }
+    .picks, .texts { grid-template-columns: 1fr; }
+    .pick { grid-template-columns: calc(var(--u) * 10) calc(var(--u) * 12) 1fr; }
+    .wall { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .spot { grid-template-columns: 1fr; align-content: start; }
+    .spot img { max-height: 45vh; }
+    #subs { left: 4vw; right: 4vw; }
+  }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="/vendor/qrcode.js"></script>
+<script type="module" src="/stage.js"></script>
+</body>
+</html>
