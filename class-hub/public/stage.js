@@ -10,6 +10,8 @@ const SLIDE_CSS = `
   ul,ol{margin:0;padding-left:1.4em}li{margin:0.6vh 0}p{margin:2vh 0 0}b{font-weight:800}`;
 
 let lastKey = '';
+// 무대 글자 단위(px): 가로 화면은 너비의 1%, 세로 화면은 2.3%
+const unit = () => (innerWidth * (innerHeight > innerWidth ? 2.3 : 1)) / 100;
 let lastView = null;
 let qrFor = '';
 let qrSvg = '';
@@ -60,7 +62,7 @@ function render(v) {
   let content = '';
   if (v.kind === 'slide') {
     const join = v.first
-      ? `<div class="join">${qr(v.code)}<span class="note">QR을 찍거나 코드를 넣으세요</span><span class="code">${esc(v.code)}</span><span style="font-size:1.8vw">들어온 사람 <b>${v.online}</b> / ${v.classSize}</span></div>`
+      ? `<div class="join">${qr(v.code)}<span class="note">QR을 찍거나 코드를 넣으세요</span><span class="code">${esc(v.code)}</span><span style="font-size:calc(var(--u) * 1.8)">들어온 사람 <b>${v.online}</b> / ${v.classSize}</span></div>`
       : '';
     content = `<div class="content"><iframe class="slide" title="${esc(v.slide.title)}" sandbox></iframe>${join}</div>`;
   } else if (v.kind === 'gallery') {
@@ -70,7 +72,7 @@ function render(v) {
   }
   root.innerHTML = top + content;
   const frame = root.querySelector('iframe.slide');
-  if (frame) frame.srcdoc = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>:root{--u:${innerWidth / 100}px}${SLIDE_CSS}</style></head><body>${v.slide.html}</body></html>`;
+  if (frame) frame.srcdoc = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>:root{--u:${unit()}px}${SLIDE_CSS}</style></head><body>${v.slide.html}</body></html>`;
   requestAnimationFrame(() => root.querySelectorAll('.fill[data-w]').forEach((el) => (el.style.width = el.dataset.w)));
 }
 
@@ -140,7 +142,7 @@ function gallery(g) {
       <span class="kicker">${esc(g.title)} · ${esc(p.name)}</span>${p.what ? `<p class="what">${esc(p.what)}</p>` : ''}
       <p class="why">${esc(p.why)}</p>${p.orig ? `<p class="note">${esc(p.orig.why)}</p>` : ''}</div></div>`;
   }
-  if (!g.items.length) return `<div class="end"><span class="kicker">${esc(g.title)}</span><h1 style="font-size:3.4vw">아직 올라온 사진이 없어요</h1><p class="note">학생 폰 첫 화면의 "사진 올리기"로 모아요.</p></div>`;
+  if (!g.items.length) return `<div class="end"><span class="kicker">${esc(g.title)}</span><h1 style="font-size:calc(var(--u) * 3.4)">아직 올라온 사진이 없어요</h1><p class="note">학생 폰 첫 화면의 "사진 올리기"로 모아요.</p></div>`;
   const items = g.items.slice(-30).map((p) => `<figure><img src="/img/${esc(p.id)}/t" alt=""><figcaption><b>${esc(p.name)}</b> ${esc(p.what || '')}</figcaption></figure>`).join('');
   return `<div class="act"><span class="kicker">${esc(g.title)} · ${g.items.length}장</span><div class="wall">${items}</div></div>`;
 }

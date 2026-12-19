@@ -99,7 +99,9 @@ try {
   // 1) 리모컨: 열쇠 넣고 7주차 시작
   const remote = await page(390, 844, '/remote', true);
   const stage = await page(1600, 900, '/stage');
-  for (const p of [remote, stage]) {
+  // 폰 세로로 연 무대(미리보기용)
+  const tall = await page(412, 915, '/stage', true);
+  for (const p of [remote, stage, tall]) {
     await p.fill('#k', KEY);
     await p.click('button.main');
   }
@@ -135,6 +137,7 @@ try {
   console.log(`봇 ${bots.length}명 입장 ${Date.now() - t0}ms`);
   await sleep(400);
   await shot(stage, '03-stage-join');
+  await shot(tall, '03t-stage-portrait');
   const online = await stage.textContent('.join');
   assert.match(online, /24/, '무대 접속 수 24');
 
@@ -229,6 +232,7 @@ try {
   await phone.waitForSelector('img.spot');
   await sleep(500);
   await shot(stage, '05e-stage-spot');
+  await shot(tall, '05t-stage-portrait');
   await shot(phone, '05f-phone-spot');
   const imgOk = await stage.evaluate(() => document.querySelector('.spot img').naturalWidth);
   assert.ok(imgOk > 0, '무대 큰 사진이 실제로 보임');
@@ -250,6 +254,7 @@ try {
   await phone.waitForSelector('.body');
   await sleep(700);
   await shot(stage, '09-stage-reveal');
+  await shot(tall, '09t-stage-portrait');
   await shot(phone, '10-phone-result');
 
   step('6 reload');
