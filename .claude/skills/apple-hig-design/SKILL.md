@@ -101,7 +101,7 @@ description: 애플 휴먼 인터페이스 가이드라인(HIG, 2026년판)으�
   --bg-grouped: #f2f2f7;    /* 묶음 목록 뒤 바닥 (systemGroupedBackground) */
   --fill: #ffffff;          /* 묶음 안 카드 */
   --label: #000000;         /* 글자 1차 */
-  --label-2: rgba(60,60,67,.6);  /* 2차 */
+  --label-2: #6e6e73;       /* 2차: 애플 값 rgba(60,60,67,.6)은 흰 바탕 대비 약 3.4:1이라 작은 글자엔 이 값(5:1) */
   --label-3: rgba(60,60,67,.3);  /* 3차(비활성) */
   --separator: rgba(60,60,67,.29);
   --tint: <브랜드 강조색 하나>;
@@ -112,7 +112,7 @@ description: 애플 휴먼 인터페이스 가이드라인(HIG, 2026년판)으�
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#000; --bg-grouped:#000; --fill:#1c1c1e; --label:#fff;
-          --label-2: rgba(235,235,245,.6); --label-3: rgba(235,235,245,.3);
+          --label-2: #98989d; --label-3: rgba(235,235,245,.3);
           --separator: rgba(84,84,88,.6); }
 }
 ```
