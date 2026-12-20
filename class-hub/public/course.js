@@ -18,6 +18,7 @@ async function api(p, opts = {}) {
 const STATUS = { done: ['지남', 'done'], live: ['오늘', 'live'], plan: ['예정', 'plan'] };
 const chip = (w, nextId) => {
   if (w.status === 'plan' && w.id === nextId) return '<span class="chip next">다음</span>';
+  if (w.status === 'plan') return ''; // 예정은 표시하지 않음: 지남·오늘·다음만 보여 줘서 눈이 갈 곳을 줄인다
   const [t, c] = STATUS[w.status];
   return `<span class="chip ${c}">${t}</span>`;
 };
@@ -28,7 +29,7 @@ function bar(current) {
   const links = me.teacher
     ? [['/t', '홈'], ['/c', '과정 지도'], ['/stage', '무대'], ['/remote', '리모컨']]
     : [['/', '지금'], ['/c', '과정 지도']];
-  return `<div class="bar"><a class="home" href="${home}">← 홈</a><nav>${links.map(([h, t]) => `<a href="${h}" ${current === h ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`;
+  return `<div class="bar"><a class="home" href="${home}">수업 허브</a><nav>${links.map(([h, t]) => `<a href="${h}" ${current === h ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`;
 }
 
 // ---------- 소장님 홈 ----------

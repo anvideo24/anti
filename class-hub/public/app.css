@@ -1,45 +1,103 @@
-/* 수업 허브 공통 스타일: "하얀 전시장" — 흰 바탕, 거의 검은 글자, 강조색 하나 */
+/* 수업 허브 공통 스타일: 애플 휴먼 인터페이스 가이드라인(HIG 2026)에 맞춘 "하얀 전시장"
+   - 색은 값이 아니라 역할로 이름 짓는다(글자 1차/2차, 바닥, 묶음 바닥, 구분선, 강조).
+   - 시스템이 어두운 모드면 따라간다. 무대(<html class="light">)는 프로젝터라 늘 밝게, 리모컨(<html class="dark">)은 늘 어둡게.
+   - 글자는 iOS 기본 크기 단계(34/28/22/20/17/16/15/13/12), 누르는 것은 44px 이상, 간격은 4의 배수. */
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 
 :root {
-  --ink: #111418;
-  --sub: #5b616b;
-  --line: #e4e6ea;
-  --field: #dadde2;
-  --surface: #f5f6f8;
-  --accent: #2b59c3;
-  --accent-soft: #eef3fc;
-  --accent-mid: #afc3ee;
-  --good: #1e7b4f;
-  --bad: #a52a24;
-  --bad-soft: #fcedec;
+  color-scheme: light;
+  --bg: #ffffff;            /* 화면 바닥 */
+  --fill: #ffffff;          /* 입력칸·보조 버튼 바탕 */
+  --surface: #f2f2f7;       /* 묶음 상자 바탕(systemGray6) */
+  --surface-2: #e5e5ea;     /* 묶음 상자 안의 한 단계 더(systemGray5) */
+  --seg: #ffffff;           /* 세그먼트 컨트롤의 고른 칸 */
+  --ink: #1d1d1f;           /* 글자 1차 */
+  --sub: #6e6e73;           /* 글자 2차 (흰 바탕 대비 5:1) */
+  --faint: #aeaeb2;         /* 글자 3차: 끝난 것, 비활성 */
+  --line: #e5e5ea;          /* 구분선 */
+  --field: #d1d1d6;         /* 입력칸 테두리(systemGray4) */
+  --accent: #0071e3;        /* 강조 바탕(흰 글자 대비 4.7:1) — 주 행동과 지금 위치에만 */
+  --accent-text: #0066cc;   /* 강조 글자·링크 */
+  --accent-soft: #e8f1fd;
+  --accent-mid: #b3d1f7;
+  --good: #1a7f37;
+  --good-soft: #e7f5ea;
+  --bad: #d70015;           /* 접근성 빨강 */
+  --bad-soft: #fdecee;
+  --hero: #1d1d1f;          /* 어두운 강조 카드 */
+  --on-hero: #f5f5f7;
+  --toast: rgba(29, 29, 31, 0.92);
+  --bar: rgba(255, 255, 255, 0.8);  /* 떠 있는 상단 막대(유리) */
   --r: 14px;
-  font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --tap: 44px;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
+
+/* 어두운 모드: 시스템 설정을 따른다(앱 안에 따로 스위치를 두지 않음) */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --bg: #000000; --fill: #1c1c1e; --surface: #1c1c1e; --surface-2: #2c2c2e; --seg: #636366;
+    --ink: #f5f5f7; --sub: #98989d; --faint: #636366; --line: #38383a; --field: #48484a;
+    --accent: #0071e3; --accent-text: #4da3ff; --accent-soft: #0b2a4d; --accent-mid: #1d4f8f;
+    --good: #30d158; --good-soft: #0f2e18; --bad: #ff6961; --bad-soft: #3a1416;
+    --hero: #1c1c1e; --on-hero: #f5f5f7; --toast: rgba(58, 58, 60, 0.95); --bar: rgba(0, 0, 0, 0.72);
+  }
+}
+:root.dark {
+  color-scheme: dark;
+  --bg: #000000; --fill: #1c1c1e; --surface: #1c1c1e; --surface-2: #2c2c2e; --seg: #636366;
+  --ink: #f5f5f7; --sub: #98989d; --faint: #636366; --line: #38383a; --field: #48484a;
+  --accent: #0071e3; --accent-text: #4da3ff; --accent-soft: #0b2a4d; --accent-mid: #1d4f8f;
+  --good: #30d158; --good-soft: #0f2e18; --bad: #ff6961; --bad-soft: #3a1416;
+  --hero: #1c1c1e; --on-hero: #f5f5f7; --toast: rgba(58, 58, 60, 0.95); --bar: rgba(0, 0, 0, 0.72);
+}
+/* 대비 높이기 설정 */
+@media (prefers-contrast: more) {
+  :root { --sub: #3a3a3c; --field: #8e8e93; --line: #c7c7cc; }
+  :root.dark { --sub: #c7c7cc; --line: #636366; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not(.light) { --sub: #c7c7cc; --line: #636366; }
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { word-break: keep-all; background: #fff; }
-button, input, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+body { word-break: keep-all; background: var(--bg); color: var(--ink); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
 [hidden] { display: none !important; }
 
-/* 버튼과 입력 */
-.main { width: 100%; min-height: 54px; border: 0; border-radius: var(--r); background: var(--accent); color: #fff; font-size: 17px; font-weight: 700; }
-.main:disabled { background: var(--line); color: #8a9099; cursor: default; }
-.ghost { min-height: 44px; padding: 0 16px; border: 1px solid var(--field); border-radius: 12px; background: #fff; font-size: 15px; }
-.opt { display: flex; align-items: center; width: 100%; min-height: 54px; padding: 12px 16px; border: 1.5px solid var(--field); border-radius: var(--r); background: #fff; font-size: 16px; text-align: left; }
-.opt[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
-.field { width: 100%; padding: 14px 16px; border: 1.5px solid var(--field); border-radius: var(--r); background: #fff; font-size: 16px; resize: none; }
-.field:focus, .opt:focus-visible, .main:focus-visible, .ghost:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-label { font-size: 14px; color: var(--sub); }
+/* 버튼과 입력: 주 행동은 강조 바탕 하나, 나머지는 보조 스타일. 모든 버튼에 누름 상태 */
+.main { width: 100%; min-height: 52px; border: 0; border-radius: var(--r); background: var(--accent); color: #fff; font-size: 17px; font-weight: 600; }
+.main:disabled { background: var(--surface-2); color: var(--faint); cursor: default; }
+.ghost { min-height: var(--tap); padding: 0 16px; border: 0; border-radius: 12px; background: var(--surface); color: var(--accent-text); font-size: 15px; font-weight: 600; }
+.opt { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 12px 16px; border: 1.5px solid var(--field); border-radius: var(--r); background: var(--fill); font-size: 17px; text-align: left; }
+.opt[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.field { width: 100%; padding: 14px 16px; border: 1.5px solid var(--field); border-radius: var(--r); background: var(--fill); font-size: 17px; resize: none; }
+.field::placeholder { color: var(--faint); }
+.field:focus { outline: none; border-color: var(--accent); }
+:where(button, a, select, [tabindex]):focus-visible { outline: 3px solid var(--accent-mid); outline-offset: 2px; }
+label { font-size: 15px; color: var(--sub); }
+select { accent-color: var(--accent); }
 
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 90vw; padding: 12px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 15px; z-index: 10; }
-.offline { position: fixed; top: 0; left: 0; right: 0; padding: 6px; background: #fff4d6; color: #5c4400; text-align: center; font-size: 13px; z-index: 10; }
+button:not(:disabled):active, a.btn:active, .press:active { opacity: 0.6; }
+@media (prefers-reduced-motion: no-preference) {
+  button, a.btn { transition: opacity 0.12s ease; }
+}
+
+/* 알림 토스트: 화면 아래 주 버튼을 가리지 않게 위쪽에 */
+.toast { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 22px; background: var(--toast); color: #fff; font-size: 15px; font-weight: 500; z-index: 10; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); }
+.offline { position: fixed; top: 0; left: 0; right: 0; padding: 8px; background: #fff4d6; color: #5c4400; text-align: center; font-size: 13px; z-index: 10; }
 
 @media (prefers-reduced-motion: no-preference) {
   .enter { animation: enter 0.25s ease-out; }
   @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
   .grow { transition: width 0.6s ease; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .toast { background: var(--hero); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

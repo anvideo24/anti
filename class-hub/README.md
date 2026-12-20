@@ -69,7 +69,7 @@ npm test       # 상태 로직 단위 테스트
 npm run e2e    # 빈 서버를 따로 띄워 리모컨·무대·학생 폰(브라우저) + 학생 23명(봇)으로 한 수업을 끝까지 돌림
 ```
 
-`npm run e2e`는 Playwright가 필요합니다(`npm i -D playwright && npx playwright install chromium`). 화면 캡처는 `test/shots/`에 남습니다.
+`DARK=1 npm run e2e`로 돌리면 어두운 모드 화면으로 캡처합니다. `npm run e2e`는 Playwright가 필요합니다(`npm i -D playwright && npx playwright install chromium`). 화면 캡처는 `test/shots/`에 남습니다.
 
 ## 수업 하나 만들기
 
@@ -99,3 +99,10 @@ npm run e2e    # 빈 서버를 따로 띄워 리모컨·무대·학생 폰(브�
 
 - 정해 둠: 실명(이름만), 폰 우선, 강조색 `#2B59C3`, 같은 이름이 새 기기로 오면 소장님 승인
 - 정할 것: 허브 이름, 학교 와이파이·프로젝터 환경, 사진 올리기(2차, R2 사용)
+
+## 디자인 기준
+
+화면은 애플 휴먼 인터페이스 가이드라인(HIG 2026)을 따릅니다. 점검·수정 방법은 저장소의 `.claude/skills/apple-hig-design/SKILL.md`에 있습니다.
+- 색은 역할 이름(`--ink`, `--sub`, `--surface`, `--accent` …)으로만 씁니다. 값은 `public/app.css` 한 곳에 있고, 시스템이 어두운 모드면 자동으로 바뀝니다.
+- 무대(`/stage`)는 프로젝터라 늘 밝게, 리모컨(`/remote`)은 어두운 교실용이라 늘 어둡게 둡니다.
+- 누르는 것은 44px 이상, 본문 글자 17px, 강조색은 주 행동과 지금 위치에만.

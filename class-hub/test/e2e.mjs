@@ -68,7 +68,7 @@ function bot(name, code, lang = 'ko') {
 const browser = await chromium.launch();
 const errors = [];
 const page = async (w, h, path, mobile, fakeSpeech) => {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: !!mobile, hasTouch: !!mobile });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: !!mobile, hasTouch: !!mobile, colorScheme: process.env.DARK ? 'dark' : 'light' });
   // 바깥 글꼴 CDN이 막힌 환경에서도 돌도록 글꼴 요청은 건너뛴다
   await ctx.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
   // 테스트 브라우저에는 마이크가 없으니 음성 인식을 흉내 낸다: window.__say(글, 끝났는지)
