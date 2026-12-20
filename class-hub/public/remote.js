@@ -37,7 +37,7 @@ function mainLabel() {
 function summary(s, heading) {
   if (!s) return '';
   const asks = s.asks.map((a) => `<li>${esc(a.title)} · ${a.rate === null ? '응답 없음' : `정답률 ${a.rate}% (${a.n}명)`}</li>`).join('');
-  const confused = s.confused.map((c) => `<li>${esc(c.text)} <span style="color:#a3a8b1">· ${esc(c.name)}</span></li>`).join('');
+  const confused = s.confused.map((c) => `<li>${esc(c.text)} <span style="color:var(--sub)">· ${esc(c.name)}</span></li>`).join('');
   return `<section class="card sum"><small>${esc(heading)} · ${esc(s.week)}주차 ${esc(s.title)} (소장님만 보임)</small>
     <span>참여 ${s.attended}명</span>
     ${asks ? `<ul>${asks}</ul>` : ''}
@@ -75,7 +75,7 @@ function captionPanel() {
       ${teacher ? (speechSupported ? `<button class="mini" id="tmic" style="margin-top:8px;min-height:44px">${micOn ? '멈추기' : '말하기 시작(한국어)'}</button>` : '<span>이 브라우저는 음성 인식이 안 돼요. Chrome이나 Safari로 여세요.</span>') : ''}
       <button class="mini dim" id="capoff" style="margin-top:8px;min-height:44px">자막 끄기</button></section>`;
   }
-  const people = (v.people || []).map((p) => `<button data-speaker="${esc(p.sid)}">${esc(p.name)} <span style="color:#a3a8b1">· ${esc(p.lang)}</span></button>`).join('');
+  const people = (v.people || []).map((p) => `<button data-speaker="${esc(p.sid)}">${esc(p.name)} <span style="color:var(--sub)">· ${esc(p.lang)}</span></button>`).join('');
   return `<section class="card"><small>누가 말하나요? 말한 내용이 무대에는 한국어로, 학생 폰에는 각자 고른 언어로 나옵니다.</small>
     <div class="steps"><button data-speaker="teacher">소장님(이 폰)</button>${people || ''}</div>
     ${people ? '' : '<span>접속한 학생이 아직 없어요</span>'}</section>`;

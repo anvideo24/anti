@@ -206,7 +206,7 @@ function renderLive() {
   } else if (mode === 'answer') body = form(v.step, v.mine);
   else if (mode === 'sent') {
     body = `<div class="body center enter">
-      <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" style="align-self:center"><circle cx="28" cy="28" r="26" fill="#eef3fc"/><path d="M17 29l7 7 15-16" fill="none" stroke="#2b59c3" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" style="align-self:center"><circle cx="28" cy="28" r="26" style="fill:var(--accent-soft)"/><path d="M17 29l7 7 15-16" fill="none" style="stroke:var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <p class="big">보냈어요</p><p class="muted">소장님이 곧 결과를 보여 줄 거예요.</p>
       <button class="ghost" id="edit" style="align-self:center">고치기</button></div>`;
   } else if (mode === 'closed') {
